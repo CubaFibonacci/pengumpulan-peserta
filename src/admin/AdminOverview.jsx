@@ -8,6 +8,8 @@ import {
   Clock,
   FileVideo2,
   Gauge,
+  GitBranch,
+  Globe,
   Hourglass,
   Play,
   Plus,
@@ -74,9 +76,7 @@ export function AdminOverview({
       key: 'total',
       label: 'Total Karya Masuk',
       value: padTwo(scoringStats.totalWorks),
-      hint: `${stats.participantWorks} karya peserta · ${stats.demoActive} karya contoh${
-        stats.hiddenDemos > 0 ? ` · ${stats.hiddenDemos} disembunyikan` : ''
-      }`,
+      hint: `${stats.totalNames} nama peserta · ${stats.totalInstitutions} institusi`,
       icon: FileVideo2,
       tone: 'navy',
     },
@@ -421,9 +421,7 @@ export function AdminOverview({
                           <span className="adm-work-lead" title={lead}>
                             {lead}
                           </span>
-                          <span className={`adm-badge ${item.isDemo ? 'is-demo' : 'is-participant'}`}>
-                            {item.isDemo ? 'Contoh' : 'Peserta'}
-                          </span>
+                          <span className="adm-badge is-participant">Peserta</span>
                         </div>
                         <p className="adm-recent-meta">
                           <span className="adm-meta-item">
@@ -441,6 +439,30 @@ export function AdminOverview({
                       </div>
 
                       <div className="adm-recent-actions">
+                        {item.githubUrl && (
+                          <a
+                            href={item.githubUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="adm-icon-btn"
+                            title="Buka repository GitHub"
+                            aria-label={`Buka repository GitHub karya ${lead} (tab baru)`}
+                          >
+                            <GitBranch size={14} strokeWidth={2.2} aria-hidden="true" />
+                          </a>
+                        )}
+                        {item.deploymentUrl && (
+                          <a
+                            href={item.deploymentUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="adm-icon-btn"
+                            title="Buka demo live"
+                            aria-label={`Buka demo live karya ${lead} (tab baru)`}
+                          >
+                            <Globe size={14} strokeWidth={2.2} aria-hidden="true" />
+                          </a>
+                        )}
                         <button
                           type="button"
                           className="adm-icon-btn"

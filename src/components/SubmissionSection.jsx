@@ -12,7 +12,7 @@ const STEPS = [
   {
     title: 'Isi data singkat',
     description:
-      'Tulis nama tim dan/atau anggota, asal sekolah atau instansi, lalu tempel tautan video karyamu.',
+      'Tulis nama tim dan/atau anggota, asal sekolah atau instansi, lalu tempel tautan video YouTube, link repositori GitHub, dan link deployment/demo live karyamu.',
   },
   {
     title: 'Kirim dan tampil di galeri',
@@ -41,7 +41,7 @@ export function SubmissionSection({ onCreate }) {
             </h2>
           </div>
           <p className="section-lead max-w-[430px]">
-            Satu formulir, tiga isian. Setelah dikirim, karyamu langsung tampil di galeri publik
+            Satu formulir, lima isian. Setelah dikirim, karyamu langsung tampil di galeri publik
             dan bisa ditonton semua peserta.
           </p>
         </div>
@@ -115,7 +115,8 @@ export function SubmissionSection({ onCreate }) {
                 <Info size={15} strokeWidth={2.2} className="mt-0.5 shrink-0 text-periwinkle" aria-hidden="true" />
                 <span>
                   Satu tim cukup mengirim satu tautan video utama. Data yang sudah dikirim belum
-                  dapat diedit dari halaman ini, jadi periksa kembali sebelum menekan Kirim Karya.
+                  dapat diedit dari halaman ini, jadi periksa kembali tautan video, repositori, dan
+                  deployment sebelum menekan Kirim Karya.
                 </span>
               </p>
             </div>

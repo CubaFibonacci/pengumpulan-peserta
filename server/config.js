@@ -152,7 +152,6 @@ export function loadConfig(env = process.env) {
       limit: 5,
     }),
     serveFrontend: parseBoolean(env.SERVE_FRONTEND, isProduction),
-    demoDataEnabled: parseBoolean(env.SEED_DEMO_DATA, true),
     adminSeed: Object.freeze({
       username: String(env.ADMIN_USERNAME ?? '').trim(),
       email: String(env.ADMIN_EMAIL ?? '').trim(),

@@ -4,6 +4,8 @@ import {
   AlertCircle,
   Building2,
   ClipboardPen,
+  GitBranch,
+  Globe,
   MessageSquareText,
   Save,
   Sparkles,
@@ -236,8 +238,37 @@ export function AdminScoringModal({ submission, score = null, onClose, onSave })
                 </p>
                 <p className="adm-score-work-meta">
                   {submission.members.length} nama · {lead}
-                  {submission.isDemo ? ' · Karya contoh' : ''}
                 </p>
+                {(submission.githubUrl || submission.deploymentUrl) && (
+                  <p className="adm-score-work-links">
+                    {submission.githubUrl && (
+                      <a
+                        href={submission.githubUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="adm-link-pill"
+                        title={submission.githubUrl}
+                        aria-label={`Buka repository GitHub karya ${lead} (tab baru)`}
+                      >
+                        <GitBranch size={13} strokeWidth={2.3} aria-hidden="true" />
+                        <span>Repository</span>
+                      </a>
+                    )}
+                    {submission.deploymentUrl && (
+                      <a
+                        href={submission.deploymentUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="adm-link-pill"
+                        title={submission.deploymentUrl}
+                        aria-label={`Buka demo live karya ${lead} (tab baru)`}
+                      >
+                        <Globe size={13} strokeWidth={2.3} aria-hidden="true" />
+                        <span>Live Demo</span>
+                      </a>
+                    )}
+                  </p>
+                )}
                 {isEdit && score?.updatedAt && (
                   <p className="adm-score-work-meta">
                     Penilaian terakhir: {formatDateTimeId(score.updatedAt)}

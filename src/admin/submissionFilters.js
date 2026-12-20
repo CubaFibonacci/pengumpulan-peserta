@@ -1,13 +1,5 @@
 import { normalizeSearchText } from '../utils/format';
 
-/** Pilihan filter sumber karya di halaman manajemen karya. */
-export const SOURCE_TABS = [
-  { value: 'all', label: 'Semua Tampil' },
-  { value: 'participants', label: 'Karya Peserta' },
-  { value: 'demo', label: 'Contoh' },
-  { value: 'hidden', label: 'Disembunyikan' },
-];
-
 /** Pilihan pengurutan daftar karya. */
 export const SORT_OPTIONS = [
   { value: 'newest', label: 'Terbaru' },
@@ -16,26 +8,6 @@ export const SORT_OPTIONS = [
   { value: 'name-desc', label: 'Nama Z–A' },
   { value: 'institution-az', label: 'Institusi A–Z' },
 ];
-
-/**
- * Jumlah karya untuk setiap tab sumber.
- *
- * @param {Array<object>} submissions seluruh karya (termasuk yang tersembunyi)
- * @returns {{ all: number, participants: number, demo: number, hidden: number }}
- */
-export function getSourceCounts(submissions) {
-  const all = Array.isArray(submissions) ? submissions : [];
-  const hidden = all.filter((item) => item.isHidden).length;
-  const participants = all.filter((item) => !item.isDemo && !item.isHidden).length;
-  const demo = all.filter((item) => item.isDemo && !item.isHidden).length;
-
-  return {
-    all: participants + demo,
-    participants,
-    demo,
-    hidden,
-  };
-}
 
 /**
  * Menggabungkan teks yang bisa dicari dari satu karya.
@@ -49,34 +21,26 @@ export function getSubmissionSearchText(item) {
       item.institution ?? '',
       item.youtubeId ?? '',
       item.youtubeUrl ?? '',
+      item.githubUrl ?? '',
+      item.deploymentUrl ?? '',
     ].join(' '),
   );
 }
 
 /**
- * Memfilter karya berdasarkan tab sumber dan kata kunci pencarian.
+ * Memfilter karya berdasarkan kata kunci pencarian.
  *
  * @param {Array<object>} submissions
- * @param {{ query?: string, source?: 'all' | 'participants' | 'demo' | 'hidden' }} [filters]
+ * @param {{ query?: string }} [filters]
  * @returns {Array<object>}
  */
-export function filterSubmissions(submissions, { query = '', source = 'all' } = {}) {
+export function filterSubmissions(submissions, { query = '' } = {}) {
   const all = Array.isArray(submissions) ? submissions : [];
   const normalizedQuery = normalizeSearchText(query);
 
-  return all.filter((item) => {
-    let matchesSource;
+  if (!normalizedQuery) return all;
 
-    if (source === 'participants') matchesSource = !item.isDemo && !item.isHidden;
-    else if (source === 'demo') matchesSource = item.isDemo && !item.isHidden;
-    else if (source === 'hidden') matchesSource = Boolean(item.isHidden);
-    else matchesSource = !item.isHidden;
-
-    if (!matchesSource) return false;
-    if (!normalizedQuery) return true;
-
-    return getSubmissionSearchText(item).includes(normalizedQuery);
-  });
+  return all.filter((item) => getSubmissionSearchText(item).includes(normalizedQuery));
 }
 
 /**

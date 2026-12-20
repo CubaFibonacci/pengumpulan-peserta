@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filterSubmissions, getSourceCounts, sortSubmissions } from './submissionFilters';
+import { filterSubmissions, sortSubmissions } from './submissionFilters';
 
 const ITEMS = [
   {
@@ -8,6 +8,8 @@ const ITEMS = [
     institution: 'SMAN 1 Cilegon',
     youtubeId: 'WhWc3b3KhnY',
     youtubeUrl: 'https://www.youtube.com/watch?v=WhWc3b3KhnY',
+    githubUrl: 'https://github.com/tim-nusantara/padeco',
+    deploymentUrl: 'https://nusantara.vercel.app',
     createdAt: '2026-12-20T10:00:00+07:00',
   },
   {
@@ -16,59 +18,61 @@ const ITEMS = [
     institution: 'MAN 2 Serang',
     youtubeId: 'UXqq0ZvbOnk',
     youtubeUrl: 'https://www.youtube.com/watch?v=UXqq0ZvbOnk',
+    githubUrl: 'https://github.com/aisyah/nur',
+    deploymentUrl: 'https://aisyah-nur.vercel.app',
     createdAt: '2026-12-18T10:00:00+07:00',
   },
   {
-    id: 'd1',
+    id: 'p3',
     members: ['Dewi Lestari'],
     institution: 'SMAN 1 Cilegon',
     youtubeId: 'LXb3EKWsInQ',
     youtubeUrl: 'https://www.youtube.com/watch?v=LXb3EKWsInQ',
+    githubUrl: 'https://github.com/dewi/lestari',
+    deploymentUrl: null,
     createdAt: '2026-12-19T10:00:00+07:00',
-    isDemo: true,
   },
   {
-    id: 'd2',
+    id: 'p4',
     members: ['Fikri Ramadhan'],
     institution: 'MAN 2 Serang',
     youtubeId: 'R6MlUcmOul8',
     youtubeUrl: 'https://www.youtube.com/watch?v=R6MlUcmOul8',
+    githubUrl: null,
+    deploymentUrl: 'https://fikri-ramadhan.app',
     createdAt: '2026-12-17T10:00:00+07:00',
-    isDemo: true,
-    isHidden: true,
   },
 ];
 
-describe('getSourceCounts', () => {
-  it('menghitung karya tampil per sumber dan yang disembunyikan', () => {
-    expect(getSourceCounts(ITEMS)).toEqual({ all: 3, participants: 2, demo: 1, hidden: 1 });
-    expect(getSourceCounts(null)).toEqual({ all: 0, participants: 0, demo: 0, hidden: 0 });
-  });
-});
-
 describe('filterSubmissions', () => {
-  it('default menampilkan semua karya yang tidak disembunyikan', () => {
-    expect(filterSubmissions(ITEMS).map((item) => item.id)).toEqual(['p1', 'p2', 'd1']);
-  });
-
-  it('memfilter berdasarkan tab sumber', () => {
-    expect(filterSubmissions(ITEMS, { source: 'participants' }).map((item) => item.id)).toEqual([
-      'p1',
-      'p2',
-    ]);
-    expect(filterSubmissions(ITEMS, { source: 'demo' }).map((item) => item.id)).toEqual(['d1']);
-    expect(filterSubmissions(ITEMS, { source: 'hidden' }).map((item) => item.id)).toEqual(['d2']);
+  it('default menampilkan semua karya', () => {
+    expect(filterSubmissions(ITEMS).map((item) => item.id)).toEqual(['p1', 'p2', 'p3', 'p4']);
+    expect(filterSubmissions(null)).toEqual([]);
   });
 
   it('mencari pada nama, institusi, dan ID video tanpa peka huruf besar/kecil', () => {
     expect(filterSubmissions(ITEMS, { query: 'raka' }).map((item) => item.id)).toEqual(['p1']);
-    expect(filterSubmissions(ITEMS, { query: 'man 2' }).map((item) => item.id)).toEqual(['p2']);
-    expect(filterSubmissions(ITEMS, { query: 'lxB3EK' }).map((item) => item.id)).toEqual(['d1']);
+    expect(filterSubmissions(ITEMS, { query: 'man 2' }).map((item) => item.id)).toEqual(['p2', 'p4']);
+    expect(filterSubmissions(ITEMS, { query: 'lxB3EK' }).map((item) => item.id)).toEqual(['p3']);
   });
 
-  it('mencari di dalam tab tersembunyi', () => {
-    expect(filterSubmissions(ITEMS, { source: 'hidden', query: 'fikri' })).toHaveLength(1);
-    expect(filterSubmissions(ITEMS, { source: 'demo', query: 'fikri' })).toHaveLength(0);
+  it('mencari pada tautan repository GitHub dan deployment', () => {
+    expect(filterSubmissions(ITEMS, { query: 'github.com/dewi' }).map((item) => item.id)).toEqual([
+      'p3',
+    ]);
+    expect(filterSubmissions(ITEMS, { query: 'fikri-ramadhan.app' }).map((item) => item.id)).toEqual(
+      ['p4'],
+    );
+    expect(filterSubmissions(ITEMS, { query: 'youtube.com/watch?v=UXqq0ZvbOnk' })).toHaveLength(1);
+  });
+
+  it('mengabaikan query kosong atau spasi saja', () => {
+    expect(filterSubmissions(ITEMS, { query: '   ' }).map((item) => item.id)).toEqual([
+      'p1',
+      'p2',
+      'p3',
+      'p4',
+    ]);
   });
 
   it('mengembalikan daftar kosong bila tidak ada yang cocok', () => {
@@ -80,14 +84,14 @@ describe('sortSubmissions', () => {
   it('mengurutkan terbaru dan terlama', () => {
     expect(sortSubmissions(ITEMS, 'newest').map((item) => item.id)).toEqual([
       'p1',
-      'd1',
+      'p3',
       'p2',
-      'd2',
+      'p4',
     ]);
     expect(sortSubmissions(ITEMS, 'oldest').map((item) => item.id)).toEqual([
-      'd2',
+      'p4',
       'p2',
-      'd1',
+      'p3',
       'p1',
     ]);
   });

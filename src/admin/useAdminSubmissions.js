@@ -4,12 +4,8 @@ import {
   addAdminSubmission,
   clearUserSubmissions,
   deleteSubmission,
-  hideDemoSubmission,
   listAdminScoreRecords,
   listAdminSubmissions,
-  resetAllData,
-  restoreDemoSubmission,
-  restoreDemoSubmissions,
   saveScoreRecord,
   updateSubmission,
 } from '../services/submissionService';
@@ -22,15 +18,11 @@ function toScoreMap(records) {
   return map;
 }
 
-function hasOverrides(records) {
-  return (records ?? []).some((record) => !record.isDefault);
-}
-
 /**
  * State data untuk dashboard admin.
  *
- * - Memuat seluruh karya (termasuk karya contoh tersembunyi) beserta penilaian
- *   juri dari endpoint admin (`/api/admin/...`) yang dilindungi cookie sesi.
+ * - Memuat seluruh karya peserta beserta penilaian juri dari endpoint admin
+ *   (`/api/admin/...`) yang dilindungi cookie sesi.
  * - Hook ini dipakai di dalam panel admin yang hanya di-mount saat sesi sudah
  *   terverifikasi, sehingga state otomatis bersih ketika admin logout.
  * - Bila server membalas 401/403, `onAuthError(error)` dipanggil agar dashboard
@@ -41,7 +33,6 @@ function hasOverrides(records) {
 export function useAdminSubmissions({ onAuthError } = {}) {
   const [submissions, setSubmissions] = useState([]);
   const [scoresById, setScoresById] = useState({});
-  const [scoreOverrides, setScoreOverrides] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
   const requestIdRef = useRef(0);
@@ -70,7 +61,6 @@ export function useAdminSubmissions({ onAuthError } = {}) {
       if (requestIdRef.current !== requestId) return data;
       setSubmissions(data);
       setScoresById(toScoreMap(scoreRecords));
-      setScoreOverrides(hasOverrides(scoreRecords));
       setLoadError(null);
       return data;
     } catch (error) {
@@ -96,7 +86,6 @@ export function useAdminSubmissions({ onAuthError } = {}) {
         if (cancelled) return;
         setSubmissions(data);
         setScoresById(toScoreMap(scoreRecords));
-        setScoreOverrides(hasOverrides(scoreRecords));
         setLoadError(null);
         setIsLoading(false);
       })
@@ -158,38 +147,8 @@ export function useAdminSubmissions({ onAuthError } = {}) {
     [refresh, runMutation],
   );
 
-  const hideDemo = useCallback(
-    async (id) => {
-      const result = await runMutation(() => hideDemoSubmission(id));
-      await refresh();
-      return result;
-    },
-    [refresh, runMutation],
-  );
-
-  const restoreDemo = useCallback(
-    async (id) => {
-      const result = await runMutation(() => restoreDemoSubmission(id));
-      await refresh();
-      return result;
-    },
-    [refresh, runMutation],
-  );
-
-  const restoreAllDemos = useCallback(async () => {
-    const result = await runMutation(() => restoreDemoSubmissions());
-    await refresh();
-    return result;
-  }, [refresh, runMutation]);
-
   const clearParticipants = useCallback(async () => {
     const result = await runMutation(() => clearUserSubmissions());
-    await refresh();
-    return result;
-  }, [refresh, runMutation]);
-
-  const resetAll = useCallback(async () => {
-    const result = await runMutation(() => resetAllData());
     await refresh();
     return result;
   }, [refresh, runMutation]);
@@ -206,18 +165,13 @@ export function useAdminSubmissions({ onAuthError } = {}) {
   return {
     submissions,
     scoresById,
-    hasScoreOverrides: scoreOverrides,
     isLoading,
     loadError,
     refresh,
     addSubmission,
     editSubmission,
     removeSubmission,
-    hideDemo,
-    restoreDemo,
-    restoreAllDemos,
     clearParticipants,
-    resetAll,
     saveScore,
   };
 }

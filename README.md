@@ -2,7 +2,7 @@
 
 Portal pengumpulan karya digital untuk **PADECO (Pagelaran Design & Code) 2026**, kompetisi teknologi dan kreativitas digital yang diselenggarakan oleh **Program Studi Teknik Informatika, Fakultas Ilmu Komputer, Universitas Al-Khairiyah**, dengan tema _"Generasi Berkarakter, Wujudkan Semangat Lewat Karya Digital"_ dan batas pengumpulan **23 Desember 2026 pukul 23.59 WIB**.
 
-Portal ini merupakan versi ringkas pengumpulan karya berbasis tautan video: peserta cukup mengisi tiga kolom — nama tim/anggota, asal sekolah/instansi, dan tautan video YouTube — lalu karyanya langsung tampil di galeri publik. Setiap kartu karya dapat dibuka menjadi **modal detail peserta** berisi pemutar video, identitas tim, status penilaian juri, rincian skor lima kriteria, catatan juri, serta tombol **Salin Tautan** ke tautan langsung `#peserta-slug`. Tampilan menggunakan palet navy (`#0A1D4B`) dan krem (`#F5F3EC`), logo resmi PADECO, serta tipografi Plus Jakarta Sans.
+Portal ini merupakan versi ringkas pengumpulan karya berbasis tautan video: peserta mengisi lima kolom — nama tim/anggota, asal sekolah/instansi, tautan video YouTube, link repositori GitHub, dan link deployment/demo live — lalu karyanya langsung tampil di galeri publik. Setiap kartu karya dapat dibuka menjadi **modal detail peserta** berisi pemutar video, identitas tim, status penilaian juri, rincian skor lima kriteria, catatan juri, serta tombol **Salin Tautan** ke tautan langsung `#peserta-slug`. Tampilan menggunakan palet navy (`#0A1D4B`) dan krem (`#F5F3EC`), logo resmi PADECO, serta tipografi Plus Jakarta Sans.
 
 Tersedia juga **Dashboard Admin** di `/admin` (atau `#/admin`) untuk memantau statistik, mengelola karya, memberi **penilaian juri** (skor 0–100 untuk lima kriteria), dan mengekspor data — lihat [Dashboard Admin](#dashboard-admin).
 
@@ -18,7 +18,7 @@ Tersedia juga **Dashboard Admin** di `/admin` (atau `#/admin`) untuk memantau st
 - [Struktur Folder](#struktur-folder)
 - [Konfigurasi Acara](#konfigurasi-acara)
 - [Konfigurasi Server (.env)](#konfigurasi-server-env)
-- [Data Contoh (Dummy)](#data-contoh-dummy)
+- [Catatan Data](#catatan-data)
 - [Alur Data & API](#alur-data--api)
 - [Dashboard Admin](#dashboard-admin)
   - [Akses & Login Admin](#akses--login-admin)
@@ -42,11 +42,14 @@ Tersedia juga **Dashboard Admin** di `/admin` (atau `#/admin`) untuk memantau st
 - **Skip link** "Langsung ke konten utama" dan fokus keyboard yang terlihat jelas.
 
 ### Formulir Pengumpulan Karya
-- Tiga kolom wajib:
+- Lima kolom wajib:
   1. **Nama Anggota / Tim** — textarea yang langsung memecah nama berdasarkan baris baru, koma, atau titik koma; menampilkan chip nama yang dikenali; nama pertama (mis. nama tim) menjadi judul kartu, sisanya menjadi daftar anggota di bawahnya.
   2. **Asal Sekolah / Instansi**.
   3. **Link YouTube Karya**.
+  4. **Link Repository GitHub** — placeholder `https://github.com/username/repo`.
+  5. **Link Deployment / Demo Live** — placeholder `https://nama-aplikasi.vercel.app` (hosting apa pun, bukan `localhost`).
 - **Validasi YouTube real-time**: menerima format `youtube.com/watch?v=`, `youtu.be/`, `youtube.com/shorts/`, `/embed/`, `/live/`, `m.youtube.com`, dan tautan tanpa `https://`. Menolak domain lain, playlist, ID tidak valid, spasi, dan skema berbahaya. URL dinormalkan menjadi `https://www.youtube.com/watch?v=VIDEO_ID`.
+- **Validasi tautan GitHub & deployment real-time** (aturan sama dengan server): wajib diawali `http://`/`https://` dan tanpa spasi; link GitHub harus domain `github.com` dengan pola `owner/repo` (dinormalkan ke `https://github.com/owner/repo`); link deployment harus alamat domain publik yang valid (menolak `localhost` dan URL yang memuat username/password).
 - **Pratinjau thumbnail** video otomatis saat tautan valid.
 - Pesan error per kolom (bahasa Indonesia), fokus otomatis ke kolom tidak valid pertama, status tombol "Mengirim..." + spinner saat proses kirim.
 - Validasi yang sama dijalankan ulang di server (`POST /api/submissions`); error validasi server (422) dipetakan kembali ke kolom terkait.
@@ -61,7 +64,8 @@ Tersedia juga **Dashboard Admin** di `/admin` (atau `#/admin`) untuk memantau st
 - **Tautan langsung peserta**: saat modal terbuka, URL diperbarui menjadi `#peserta-<slug>` (mis. `#peserta-tim-nusantara-creative`) tanpa menambah riwayat browser. Membuka atau menempel URL tersebut akan otomatis membuka modal peserta yang cocok setelah data selesai dimuat (fallback `#peserta-<id>` didukung); hash yang tidak dikenal atau karya tersembunyi tidak membuka modal. Menutup modal (tombol X, `Tutup`, klik backdrop, atau `Esc`) menghapus hash peserta, dan perubahan hash saat halaman terbuka langsung diikuti.
 - Modal detail mendukung **kunci fokus**, mengembalikan fokus ke tombol pemicu, mengunci scroll halaman, dan beranimasi halus saat dibuka/ditutup (menghormati `prefers-reduced-motion`).
 - Setiap kartu memiliki tautan **YouTube** yang membuka video di tab baru (`rel="noopener noreferrer"`).
-- Badge **Contoh** untuk karya dummy, badge **Baru** untuk karya asli yang dikirim dalam 24 jam terakhir.
+- Kartu menampilkan tombol ringkas **Repository** (GitHub) dan **Live Demo** (deployment) yang membuka tab baru (`target="_blank" rel="noopener noreferrer"`) bila tautannya ada; karya lama yang belum mengisi tautan tidak menampilkan tombol tersebut.
+- Badge **Baru** untuk karya yang dikirim dalam 24 jam terakhir.
 - State lengkap: **loading skeleton**, **kosong** (belum ada karya), **tidak ditemukan** (pencarian kosong), dan **gagal memuat** (dengan tombol coba lagi).
 - Thumbnail memakai fallback berlapis: `maxresdefault.jpg` → `hqdefault.jpg` → kartu gradien bermerek PADECO bila video tidak dapat diakses.
 
@@ -74,9 +78,9 @@ Tersedia juga **Dashboard Admin** di `/admin` (atau `#/admin`) untuk memantau st
 - Dibuka lewat `/admin`, `#/admin`, atau tautan halus **Admin** di bagian bawah footer.
 - **Login server-side**: username/email + password diverifikasi backend, sesi berupa **JWT di cookie HttpOnly** (tidak dapat dibaca JavaScript), berlaku 8 jam (dapat diatur), dan dicek ulang lewat `GET /api/auth/me` setiap halaman dimuat.
 - **Ringkasan**: empat kartu statistik penilaian (**Total Karya Masuk**, **Sudah Dinilai**, **Belum Dinilai**, **Rata-rata Skor Keseluruhan**), banner dengan pintasan **Beri Penilaian**, grafik pengumpulan 7 hari (WIB), lima institusi terbanyak, lima karya terbaru, dan hitung mundur tenggat.
-- **Karya Peserta**: tab sumber (Semua Tampil, Karya Peserta, Contoh, Disembunyikan), pencarian, pengurutan, pagination, pratinjau video, tambah/edit/hapus kiriman peserta, sembunyikan/tampilkan karya contoh, ekspor CSV.
+- **Karya Peserta**: pencarian (nama, institusi, ID video, atau tautan), pengurutan, pagination, pratinjau video, tabel/kartu dengan kolom **Tautan** (Repository/Live Demo + tanda `-` bila kosong), tambah/edit/hapus kiriman peserta, ekspor CSV.
 - **Penilaian**: papan peringkat karya dengan pencarian, filter status, pengurutan, statistik penilaian, serta modal pemberian skor lima kriteria (0–100) dengan total dan rata-rata real-time.
-- **Pengaturan**: informasi acara, info akun & keamanan sesi, ekspor JSON (termasuk penilaian juri)/CSV, tampilkan kembali semua karya contoh, hapus semua karya peserta beserta penilaiannya, reset data server (termasuk mengembalikan skor bawaan karya contoh).
+- **Pengaturan**: informasi acara, info akun & keamanan sesi, ekspor JSON (termasuk penilaian juri dan tautan karya)/CSV, serta hapus semua karya peserta beserta penilaiannya.
 - **Toast** untuk umpan balik aksi: masuk, keluar, simpan/perbarui penilaian, kelola karya, ekspor, dan reset.
 - Rincian lengkap ada di [Dashboard Admin](#dashboard-admin).
 
@@ -117,7 +121,7 @@ cp .env.example .env
 #    ADMIN_EMAIL, dan ADMIN_PASSWORD di .env
 node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 
-# 4. Buat database SQLite, akun admin, dan (opsional) data contoh
+# 4. Buat/migrasi database SQLite dan akun admin (tanpa data contoh)
 npm run seed
 
 # 5. Jalankan backend Express (:4000) + Vite dev server (:5173) sekaligus
@@ -146,9 +150,10 @@ npm run dev          # Vite dev server di http://localhost:5173 (proxy /api → 
 | `npm run server` | Menjalankan backend Express (`node server/index.js`) di `PORT` (default `4000`). |
 | `npm run server:dev` | Sama seperti `server` tetapi dengan `node --watch`. |
 | `npm run dev:all` | Menjalankan `server:dev` + `dev` sekaligus via `concurrently`. |
-| `npm run seed` | Script seed terpisah: migrasi skema, buat/perbarui akun admin dari `.env`, dan isi data contoh bila `SEED_DEMO_DATA=true`. Idempoten — aman dijalankan ulang. |
+| `npm run seed` | Script seed terpisah: migrasi skema (termasuk menambah kolom `github_url`/`deployment_url` dan membersihkan baris demo lama) + membuat/memperbarui akun admin dari `.env`. **Tidak** membuat data contoh. Idempoten — aman dijalankan ulang. |
+| `npm run cleanup:demo` | Membersihkan sisa data demo pada database lama: menghapus karya `is_demo = 1` beserta penilaiannya, membuang tabel `score_defaults` & indeks lama, lalu menjalankan migrasi terbaru. Akun admin & karya peserta tidak disentuh. |
 | `npm run build` | Build produksi frontend ke folder `dist/`. |
-| `npm run start` | Menjalankan server Express untuk produksi. Script `prestart` otomatis menjalankan seed idempoten lebih dulu (akun admin dari env dibuat/diperbarui + data contoh bila `SEED_DEMO_DATA=true`), sehingga database baru selalu punya akun admin. Bila `NODE_ENV=production` (atau `SERVE_FRONTEND=true`), server juga menyajikan `dist/` dari origin yang sama. |
+| `npm run start` | Menjalankan server Express untuk produksi. Script `prestart` otomatis menjalankan seed idempoten lebih dulu (migrasi skema + akun admin dari env), sehingga database baru selalu punya akun admin. Bila `NODE_ENV=production` (atau `SERVE_FRONTEND=true`), server juga menyajikan `dist/` dari origin yang sama. |
 | `npm run preview` | Pratinjau hasil build Vite (`http://localhost:4173`) — hanya frontend statis, tanpa API. |
 | `npm run lint` | ESLint untuk seluruh proyek (frontend + backend). |
 | `npm test` | Semua unit/integration test Vitest (frontend + backend). |
@@ -184,11 +189,9 @@ web-padeco/
 │  ├─ config.js                # Validasi konfigurasi env (JWT, cookie, CORS, seed, dll.)
 │  ├─ db/
 │  │  ├─ index.js              # Buka koneksi SQLite (WAL, FK) + jalankan migrasi skema
-│  │  ├─ schema.sql            # Tabel users, submissions, scores, score_defaults + constraint
+│  │  ├─ schema.sql            # Tabel users, submissions (github_url & deployment_url), scores + constraint
 │  │  ├─ repository.js         # Query terparameterisasi (prepared statements) + mapping aman
-│  │  ├─ seed.js               # Seed idempoten: akun admin bcrypt + data contoh (dynamic import)
-│  │  ├─ demoSubmissions.js    # Sumber 6 karya contoh; dimuat HANYA bila SEED_DEMO_DATA=true
-│  │  └─ demoScores.js         # Sumber skor bawaan demo-1..demo-4; dimuat HANYA bila demo aktif
+│  │  └─ seed.js               # Seed idempoten: hanya akun admin bcrypt dari .env (tanpa data contoh)
 │  ├─ middleware/
 │  │  ├─ auth.js               # requireAuth (verifikasi JWT cookie), requireAdmin (role), set/clear cookie
 │  │  └─ security.js           # CORS allowlist + credentials, origin guard CSRF, rate limiter login
@@ -198,8 +201,10 @@ web-padeco/
 │  │  ├─ penilaian.js          # POST/PUT /api/penilaian/:submissionId (wajib admin)
 │  │  └─ admin.js              # /api/admin/* (seluruhnya wajib login + role admin)
 │  ├─ scripts/
-│  │  └─ seed.js               # CLI `npm run seed`
+│  │  ├─ seed.js               # CLI `npm run seed` (migrasi + akun admin)
+│  │  └─ cleanup-demo.js       # CLI `npm run cleanup:demo` (bersihkan baris demo lama)
 │  ├─ utils/
+│  │  ├─ links.js              # Validasi & normalisasi tautan GitHub & deployment (mandiri)
 │  │  ├─ members.js            # Parser nama anggota/tim (mandiri, tanpa impor dari src/)
 │  │  ├─ sanitize.js           # Pembersih teks (buang tag HTML, karakter kontrol/zero-width)
 │  │  ├─ validation.js         # Validasi payload login, karya, dan penilaian 5 kriteria + aturan skor
@@ -207,8 +212,9 @@ web-padeco/
 │  └─ tests/                   # Tes backend (Vitest + Supertest, DB in-memory)
 │     ├─ auth.test.js          # Login/logout/me, JWT palsu/kedaluwarsa, role juri (403), rate limit
 │     ├─ security.test.js      # CORS, CSRF origin guard, helmet, 401 endpoint sensitif, sanitasi XSS
-│     ├─ works.test.js         # CRUD karya, hide/restore demo, penilaian, reset, cascade
-│     ├─ seed.test.js          # Seed mandiri tanpa src/, SEED_DEMO_DATA=false/true, tanpa impor keluar server/
+│     ├─ works.test.js         # CRUD karya + tautan, penilaian 5 kriteria, cascade
+│     ├─ links.test.js         # Validasi & normalisasi tautan GitHub/deployment
+│     ├─ seed.test.js          # Seed hanya akun admin + migrasi DB lama (hapus baris demo)
 │     └─ helpers.js            # Helper tes: DB in-memory + app Express
 ├─ src/
 │  ├─ admin/
@@ -219,13 +225,13 @@ web-padeco/
 │  │  ├─ AdminSubmissionModal.jsx # Modal tambah/edit karya + validasi + pratinjau
 │  │  ├─ AdminScoring.jsx         # Halaman penilaian: statistik, filter, leaderboard, tabel/kartu
 │  │  ├─ AdminScoringModal.jsx    # Modal penilaian 5 kriteria (slider + angka) + catatan
-│  │  ├─ AdminSettings.jsx        # Info acara & akun, ekspor JSON/CSV, kelola demo, reset server
+│  │  ├─ AdminSettings.jsx        # Info acara & akun, ekspor JSON (dengan tautan)/CSV, hapus semua karya
 │  │  ├─ ConfirmDialog.jsx        # Dialog konfirmasi aksi penting (dengan animasi keluar)
 │  │  ├─ adminAnalytics.js        # Statistik, deret 7 hari, peringkat institusi (+ test)
 │  │  ├─ adminAnalytics.test.js
 │  │  ├─ scoringFilters.js        # Baris penilaian, statistik skor, filter, leaderboard (+ test)
 │  │  ├─ scoringFilters.test.js
-│  │  ├─ submissionFilters.js     # Filter sumber, pencarian, pengurutan (+ test)
+│  │  ├─ submissionFilters.js     # Pencarian (termasuk tautan) + pengurutan (+ test)
 │  │  ├─ submissionFilters.test.js
 │  │  ├─ useAdminSubmissions.js   # State karya + penilaian admin dari API; 401/403 → onAuthError
 │  │  ├─ useDialogFocusTrap.js    # Kunci fokus, Esc, kunci scroll untuk dialog
@@ -245,9 +251,9 @@ web-padeco/
 │  │  ├─ Hero.jsx              # Section hero + statistik
 │  │  ├─ HeroShowcase.jsx      # Kolase visual hero (parallax, kartu video, badge)
 │  │  ├─ Marquee.jsx           # Pita tema berjalan
-│  │  ├─ ParticipantDetailModal.jsx # Modal detail peserta publik + skor + salin tautan
-│  │  ├─ SubmissionCard.jsx    # Kartu karya (grid & list), chip skor, pemicu modal detail
-│  │  ├─ SubmissionForm.jsx    # Formulir + validasi + pratinjau YouTube
+│  │  ├─ ParticipantDetailModal.jsx # Modal detail peserta publik + tautan repo/live + skor + salin tautan
+│  │  ├─ SubmissionCard.jsx    # Kartu karya (grid & list), chip skor, tautan repo/live, pemicu modal detail
+│  │  ├─ SubmissionForm.jsx    # Formulir 5 kolom + validasi (YouTube/GitHub/deployment) + pratinjau
 │  │  ├─ SubmissionSection.jsx # Bagian formulir + panel panduan navy
 │  │  ├─ Toast.jsx             # Notifikasi mengambang (dipakai publik & admin)
 │  │  ├─ VideoModal.jsx        # Lightbox pemutar YouTube untuk admin (portal)
@@ -268,6 +274,7 @@ web-padeco/
 │  │  ├─ csv.js                # Escape & ekspor CSV (BOM UTF-8) + test
 │  │  ├─ download.js           # Pemicu unduhan berkas teks di browser
 │  │  ├─ format.js             # Format tanggal/jam Indonesia (WIB), normalisasi, dll. + test
+│  │  ├─ links.js              # Validasi & normalisasi tautan GitHub & deployment + test
 │  │  ├─ members.js            # Parser nama anggota/tim + inisial avatar (frontend; server punya salinan sendiri)
 │  │  ├─ pagination.js         # Nomor halaman dengan elipsis + test
 │  │  ├─ scoring.js            # 5 kriteria, validasi & ringkasan skor, format rata-rata (frontend; server punya aturan sendiri)
@@ -315,7 +322,7 @@ export const APP_CONFIG = {
 
 > **Catatan tenggat:** hitung mundur bersifat indikator visual. Formulir tetap dapat mengirim setelah tenggat kecuali Anda menambahkan penegakan waktu di server (mis. pengecekan `Date.now()` di `POST /api/submissions`).
 
-Konfigurasi acara tidak memuat sandi, kunci penyimpanan, atau opsi data demo — semuanya dikelola backend melalui `.env` dan database.
+Konfigurasi acara tidak memuat sandi atau kunci penyimpanan — semuanya dikelola backend melalui `.env` dan database.
 
 ---
 
@@ -337,7 +344,6 @@ Seluruh konfigurasi backend dibaca dari `.env` di root proyek (dimuat oleh `serv
 | `ADMIN_USERNAME` | Ya (seed) | – | Username admin awal (3–50 karakter: huruf, angka, `.`, `_`, `-`). Hanya dipakai `npm run seed`. |
 | `ADMIN_EMAIL` | Ya (seed) | – | Email admin awal. Hanya dipakai `npm run seed`. |
 | `ADMIN_PASSWORD` | Ya (seed) | – | Password admin awal (minimal 8 karakter, maks. 72 byte). Di-hash bcrypt sebelum disimpan. Hanya dipakai `npm run seed`. |
-| `SEED_DEMO_DATA` | – | `true` | `true` = seed juga memasukkan 6 karya contoh + 4 skor bawaannya (dan mengisi `score_defaults`). Set `false` untuk produksi tanpa data contoh. |
 | `TRUST_PROXY` | – | mati | Jumlah hop reverse proxy tepercaya (mis. `1` di Nginx/Railway) agar `req.ip` dan rate limit membaca IP klien dengan benar. `true` diperlakukan sebagai `1`. |
 | `SERVE_FRONTEND` | – | `true` saat `NODE_ENV=production`, selain itu `false` | `true` = Express juga menyajikan hasil build `dist/` (termasuk fallback SPA `/admin`) dari origin yang sama. |
 | `COOKIE_NAME` | – | `padeco_admin_session` | Nama cookie sesi (opsional, 3–40 karakter aman). |
@@ -348,16 +354,35 @@ Konfigurasi divalidasi saat startup (`server/config.js`); bila ada yang salah (m
 
 ---
 
-## Data Contoh (Dummy)
+## Catatan Data
 
-- Enam karya contoh didefinisikan di `server/db/demoSubmissions.js` dan dimasukkan ke tabel `submissions` oleh `npm run seed` (flag `is_demo = 1`) bila `SEED_DEMO_DATA=true`. Karya contoh tampil dengan badge **Contoh**.
-- **Skor bawaan** untuk sebagian karya contoh berasal dari `server/db/demoScores.js` dan di-seed ke `scores` (`is_default = 1`) sekaligus dicatat di tabel `score_defaults`: `demo-1` (446 · rata-rata 89,2), `demo-2` (425 · 85,0), `demo-3` (394 · 78,8), dan `demo-4` (437 · 87,4) **sudah dinilai**, sedangkan `demo-5` dan `demo-6` **belum dinilai**. Dengan data awal ini, ringkasan admin menampilkan 06 karya masuk, 04 sudah dinilai, 02 belum dinilai, dan rata-rata keseluruhan 85,1.
-- **Mandiri di folder `server/`:** `server/db/seed.js` tidak mengimpor file demo secara statis. Kedua file demo hanya dimuat lewat `import()` dinamis di dalam cabang `config.demoDataEnabled` (`SEED_DEMO_DATA=true`). Saat `SEED_DEMO_DATA=false`, file demo tidak pernah dimuat sama sekali — tabel tetap dibuat dan akun admin tetap di-seed — sehingga seed & server tetap jalan di container produksi yang hanya berisi `server/` + `dist/` tanpa folder `src/`.
-- Video yang dipakai adalah film terbuka berlisensi bebas (Blender Foundation: _Spring_, _Charge_, _Cosmos Laundromat_, _Tears of Steel_, _Big Buck Bunny_) sebagai pratinjau tampilan.
-- Seed bersifat **idempoten**: menjalankan ulang `npm run seed` memperbarui akun admin dari `.env` tanpa menghapus karya peserta, dan **tidak menimpa penilaian yang sudah diubah admin** (skor awal hanya diisi untuk karya contoh yang belum punya penilaian; `score_defaults` diperbarui).
-- Untuk produksi tanpa data contoh: set `SEED_DEMO_DATA=false` sebelum seed (atau sembunyikan/tampilkan karya contoh lewat dashboard). Karya contoh hanya ada di database bila di-seed.
-- Admin dapat **menyembunyikan / menampilkan kembali** karya contoh satu per satu dari dashboard (`is_hidden = 1`). Karya contoh tersembunyi tidak muncul di galeri publik, endpoint skor publik, statistik penilaian, maupun daftar penilaian admin.
-- Admin dapat **mengubah penilaian** karya contoh lewat halaman Penilaian; perubahan disimpan di tabel `scores` dengan `is_default = 0` dan `scored_by` terisi. **Reset Data Server** menghapus semua penilaian lalu memulihkan skor bawaan karya contoh dari `score_defaults`.
+- **Tidak ada data contoh/dummy.** Portal hanya menampilkan karya asli yang dikirim peserta. `npm run seed` (dan `prestart` saat produksi) membuat skema tabel dan akun admin dari variabel `.env` (`ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`) — tidak pernah membuat karya, penilaian, atau skor bawaan.
+- **Galeri kosong ditangani dengan benar.** Sebelum ada kiriman, halaman galeri menampilkan **empty state** informatif ("Belum ada karya yang dikumpulkan") beserta tombol **Kumpulkan Karya**, bukan data palsu. Dashboard admin menampilkan empty state yang setara.
+- **Bersih-bersih database lama.** Bila file SQLite masih berasal dari versi yang memuat data demo (`is_demo = 1`, tabel `score_defaults`, indeks `idx_submissions_visibility`), jalankan:
+  ```bash
+  npm run cleanup:demo
+  # atau cukup: npm run seed   (migrate() otomatis menghapus baris demo)
+  ```
+  Keduanya **idempoten** dan hanya menyentuh baris demo: akun admin beserta karya & penilaian peserta asli tetap utuh. Di Railway, pembersihan ini juga berjalan otomatis lewat `migrate()` saat server menyalakan database di volume `/data`.
+- **Kueri manual (opsional).** Untuk memeriksa/menghapus baris demo lewat `sqlite3` tanpa menjalankan Node:
+  ```sql
+  -- Periksa jumlah baris demo (abaikan error bila kolom is_demo sudah tidak ada)
+  SELECT COUNT(*) FROM submissions WHERE is_demo = 1;
+
+  -- Hapus penilaian lalu karya demo (akun admin tidak disentuh)
+  DELETE FROM scores WHERE submission_id IN (SELECT id FROM submissions WHERE is_demo = 1);
+  DELETE FROM submissions WHERE is_demo = 1;
+
+  -- Buang peninggalan fitur demo
+  DROP TABLE IF EXISTS score_defaults;
+  DROP INDEX IF EXISTS idx_submissions_visibility;
+
+  -- Tambah kolom tautan pada database lama (jalankan sekali; lewati bila kolom sudah ada)
+  ALTER TABLE submissions ADD COLUMN github_url TEXT;
+  ALTER TABLE submissions ADD COLUMN deployment_url TEXT;
+  ```
+  > Catatan: SQLite tidak mendukung `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`. Karena itu jalur aman yang disarankan tetap `npm run cleanup:demo` — script memeriksa `PRAGMA table_info` lebih dulu sebelum menambah kolom. Kolom lama `is_demo`/`is_hidden` yang mungkin masih tersisa bersifat backward-compatible dan **tidak lagi dipakai** kode baru, jadi aman dibiarkan.
+- **Kiriman baru wajib mengisi link GitHub & deployment**; karya lama yang belum punya tautan mengembalikan `null` dan ditampilkan sebagai tanda `-` (tanpa tombol) di kartu, modal detail, tabel admin, dan ekspor.
 
 ---
 
@@ -410,11 +435,11 @@ Semua respons sukses berbentuk `{ data }` (kecuali auth `{ user }`, logout `{ me
 | Method | Path | Keterangan |
 | --- | --- | --- |
 | `GET` | `/api/health` | `{ status: 'ok' }`. |
-| `GET` | `/api/submissions` | Daftar karya yang tampil di galeri (tanpa karya tersembunyi; kolom internal tidak dikirim). |
-| `GET` | `/api/submissions/:id` | Detail satu karya tampil; 404 bila tidak ada/tersembunyi. |
-| `POST` | `/api/submissions` | Kirim karya baru dari formulir publik. Sukses 201 `{ data }`; validasi gagal 422 `{ error, fieldErrors }`; body > 32 KB → 413. |
+| `GET` | `/api/submissions` | Daftar karya di galeri beserta `githubUrl` & `deploymentUrl` (kolom internal tidak dikirim). |
+| `GET` | `/api/submissions/:id` | Detail satu karya tampil (termasuk `githubUrl` & `deploymentUrl`); 404 bila tidak ada. |
+| `POST` | `/api/submissions` | Kirim karya baru dari formulir publik. Body `{ members, institution, youtubeUrl, githubUrl, deploymentUrl }` (alias snake_case `github_url`/`deployment_url` diterima). Sukses 201 `{ data }`; validasi gagal 422 `{ error, fieldErrors }`; body > 32 KB → 413. |
 | `GET` | `/api/scores` | Seluruh penilaian untuk karya yang tampil. |
-| `GET` | `/api/submissions/:id/penilaian` | Detail penilaian satu karya tampil (`{ data: null }` bila belum dinilai); 404 bila karya tidak ada/tersembunyi. |
+| `GET` | `/api/submissions/:id/penilaian` | Detail penilaian satu karya tampil (`{ data: null }` bila belum dinilai); 404 bila karya tidak ada. |
 
 #### Penilaian (wajib login + role `admin`)
 
@@ -427,17 +452,13 @@ Semua respons sukses berbentuk `{ data }` (kecuali auth `{ user }`, logout `{ me
 
 | Method | Path | Keterangan |
 | --- | --- | --- |
-| `GET` | `/api/admin/submissions` | Semua karya termasuk karya contoh tersembunyi (dengan `isHidden`, `updatedAt`). |
-| `GET` | `/api/admin/scores` | Semua penilaian termasuk penanda `isDefault`. |
+| `GET` | `/api/admin/submissions` | Seluruh karya (termasuk `githubUrl`/`deploymentUrl` + `updatedAt`). |
+| `GET` | `/api/admin/scores` | Semua penilaian juri. |
 | `GET` | `/api/admin/users` | Daftar akun internal (tanpa `password_hash`). |
-| `POST` | `/api/admin/submissions` | Tambah karya dari dashboard (validasi sama dengan publik). 201 `{ data }`. |
-| `PUT` | `/api/admin/submissions/:id` | Edit karya peserta. Karya contoh ditolak 400; 404 bila tidak ada; 422 bila tidak valid. |
-| `DELETE` | `/api/admin/submissions/:id` | Hapus permanen karya peserta (penilaiannya ikut terhapus via `ON DELETE CASCADE`). Karya contoh ditolak 400. |
-| `POST` | `/api/admin/submissions/:id/hide` | Sembunyikan karya contoh (`is_hidden = 1`). Non-demo ditolak 400. |
-| `POST` | `/api/admin/submissions/:id/restore` | Tampilkan kembali karya contoh (`is_hidden = 0`). |
-| `POST` | `/api/admin/demo/restore-all` | Tampilkan kembali semua karya contoh. `{ data: { restored } }`. |
+| `POST` | `/api/admin/submissions` | Tambah karya dari dashboard (validasi sama dengan publik, termasuk tautan). 201 `{ data }`. |
+| `PUT` | `/api/admin/submissions/:id` | Edit karya peserta (termasuk tautan). 404 bila tidak ada; 422 bila tidak valid. |
+| `DELETE` | `/api/admin/submissions/:id` | Hapus permanen karya peserta (penilaiannya ikut terhapus via `ON DELETE CASCADE`). |
 | `DELETE` | `/api/admin/participants` | Hapus semua karya peserta + penilaiannya. `{ data: { removed, removedScores } }`. |
-| `POST` | `/api/admin/reset` | Reset penuh: hapus karya peserta, hapus semua penilaian, pulihkan skor bawaan karya contoh dari `score_defaults`, tampilkan semua karya contoh. `{ data: { removedSubmissions, restoredDemos, removedScores } }`. |
 
 Selain itu, origin guard menolak request pengubah data (`POST`/`PUT`/`PATCH`/`DELETE`) yang membawa header `Origin` asing dengan **403** (`"Asal permintaan tidak diizinkan."`), dan middleware CORS menolak origin yang tidak ada di `FRONTEND_ORIGIN` dengan **403** (`"Origin tidak diizinkan mengakses API ini."`). Endpoint `/api/*` yang tidak dikenal mengembalikan 404 JSON.
 
@@ -452,10 +473,10 @@ Karya (`submissions`):
   institution: 'SMAN 1 Cilegon',                    // 2–100 karakter
   youtubeId: 'aqz-KE-bpKQ',                         // 11 karakter ID video YouTube
   youtubeUrl: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ', // selalu URL ternormalisasi
+  githubUrl: 'https://github.com/tim-baru/repo',    // URL ternormalisasi, atau null (karya lama)
+  deploymentUrl: 'https://tim-baru.vercel.app',     // URL ternormalisasi, atau null (karya lama)
   createdAt: '2026-12-20T05:00:00.000Z',            // ISO-8601
-  isDemo: false,                                    // true hanya untuk karya contoh hasil seed
   // khusus respons admin:
-  isHidden: false,                                  // true bila karya contoh disembunyikan
   updatedAt: '2026-12-20T06:00:00.000Z'             // atau null
 }
 ```
@@ -473,22 +494,19 @@ Penilaian (`scores`) dihubungkan ke karya lewat `submissionId` (satu karya maksi
     uiux: 89                                        // UI/UX & Kesiapan Pengguna
   },
   note: 'Catatan/feedback opsional juri.',          // maks. 500 karakter setelah sanitasi (boleh kosong)
-  updatedAt: '2026-12-20T02:30:00.000Z',            // ISO-8601
-  // khusus respons admin:
-  isDefault: false                                  // true bila masih skor bawaan hasil seed (belum diubah admin)
+  updatedAt: '2026-12-20T02:30:00.000Z'             // ISO-8601
 }
 ```
 
 Setiap kriteria wajib berupa **bilangan bulat 0–100** (`SCORE_MIN`–`SCORE_MAX`), total maksimal `500` (`MAX_TOTAL_SCORE`), dan rata-rata ditampilkan satu angka desimal gaya Indonesia (mis. `89,2`). Payload penilaian yang tidak valid ditolak server dengan **422** dan `fieldErrors` per kriteria/catatan (frontend memetakannya ke `ScoreValidationError`); karya yang tidak ada → **404**.
 
-**Sanitasi:** nama anggota, institusi, dan catatan juri dibersihkan server-side (`server/utils/sanitize.js`): normalisasi Unicode, membuang karakter kontrol/zero-width, membuang tag HTML dan tanda kurung sudut secara berulang (termasuk input bertumpuk seperti `<scr<script>ipt>`), lalu merapikan spasi. URL YouTube divalidasi & dinormalkan dengan aturan yang sama seperti frontend (backend memakai salinan mandiri di `server/utils/youtube.js`, frontend di `src/utils/youtube.js`). Frontend merender teks sebagai teks React (tanpa `dangerouslySetInnerHTML`), dan server juga mengirim header CSP `script-src 'self'`.
+**Sanitasi:** nama anggota, institusi, dan catatan juri dibersihkan server-side (`server/utils/sanitize.js`): normalisasi Unicode, membuang karakter kontrol/zero-width, membuang tag HTML dan tanda kurung sudut secara berulang (termasuk input bertumpuk seperti `<scr<script>ipt>`), lalu merapikan spasi. URL YouTube, tautan GitHub, dan tautan deployment divalidasi & dinormalkan dengan aturan yang sama seperti frontend (backend memakai salinan mandiri di `server/utils/youtube.js` & `server/utils/links.js`, frontend di `src/utils/youtube.js` & `src/utils/links.js`): domain GitHub wajib `github.com` dengan pola `owner/repo`, dan deployment harus domain publik (bukan `localhost`). Frontend merender teks sebagai teks React (tanpa `dangerouslySetInnerHTML`), dan server juga mengirim header CSP `script-src 'self'`.
 
 ### Aturan cascade & reset
 
 - **Hapus satu karya peserta** (`DELETE /api/admin/submissions/:id`) ikut menghapus penilaiannya (`scores.submission_id REFERENCES submissions(id) ON DELETE CASCADE`) sehingga tidak ada skor yatim.
-- **Hapus semua karya peserta** (`DELETE /api/admin/participants`) menghapus seluruh baris `submissions` dengan `is_demo = 0` beserta penilaiannya (cascade); karya contoh, skor, dan status sembunyinya tidak terpengaruh. Jumlah karya & penilaian yang terhapus dikembalikan di respons dan dilaporkan di toast.
-- **Reset Data Server** (`POST /api/admin/reset`) menghapus karya peserta, menghapus seluruh baris `scores`, menyalin ulang skor bawaan dari `score_defaults` untuk karya contoh (`is_default = 1`), dan menampilkan kembali semua karya contoh (`is_hidden = 0`).
-- **Karya contoh yang disembunyikan** tidak dihitung dalam statistik penilaian, tidak muncul di daftar Penilaian, dan tidak dapat dinilai dari UI sampai ditampilkan kembali.
+- **Hapus semua karya peserta** (`DELETE /api/admin/participants`) menghapus seluruh baris `submissions` beserta penilaiannya (cascade). Jumlah karya & penilaian yang terhapus dikembalikan di respons dan dilaporkan di toast.
+- Tidak ada operasi khusus demo (sembunyikan/tampilkan/reset) karena portal tidak menyimpan data contoh — seluruh karya di galeri adalah karya peserta asli.
 
 ---
 
@@ -524,25 +542,23 @@ Navigasi admin terdiri atas empat halaman (perpindahan halaman memakai state lok
    - **Peringkat institusi** (5 teratas): variasi huruf besar/kecil dan spasi berlebih digabung sebagai satu institusi; ejaan yang lebih dulu muncul dipakai sebagai nama.
    - **Karya terbaru** (5 teratas) dengan thumbnail yang dapat diklik untuk memutar pratinjau video (memakai `VideoModal`).
 2. **Karya Peserta**
-   - Tab sumber: **Semua Tampil**, **Karya Peserta**, **Contoh**, dan **Disembunyikan**, lengkap dengan jumlah masing-masing.
-   - Pencarian instan pada nama anggota, institusi, dan ID video; pengurutan terbaru, terlama, nama A–Z/Z–A, dan institusi A–Z; tombol **Reset filter** dan info rentang hasil.
-   - Tabel di layar ≥ 1180 px dan kartu responsif di layar lebih kecil; pagination 8 karya per halaman yang otomatis kembali ke halaman 1 saat filter berubah.
-   - Aksi: **putar** pratinjau, **tambah** karya peserta baru, **edit** karya peserta, **hapus** karya peserta (dengan dialog konfirmasi; penilaiannya ikut terhapus), serta **sembunyikan/tampilkan kembali** karya contoh (toast menyediakan aksi **Tampilkan lagi**).
-   - **Ekspor CSV** berisi daftar yang sedang terfilter dan terurut (UTF-8 BOM, pemisah baris CRLF, aman untuk nama dengan koma/kutip/baris baru).
+   - Pencarian instan pada nama anggota, institusi, ID video, atau tautan (GitHub/deployment); pengurutan terbaru, terlama, nama A–Z/Z–A, dan institusi A–Z; tombol **Reset filter** dan info rentang hasil.
+   - Tabel di layar ≥ 1180 px (dengan kolom **Tautan** berisi tombol Repository/Live Demo + tanda `-` bila kosong) dan kartu responsif di layar lebih kecil; pagination 8 karya per halaman yang otomatis kembali ke halaman 1 saat filter berubah.
+   - Aksi: **putar** pratinjau, **tambah** karya peserta baru, **edit** karya peserta, dan **hapus** karya peserta (dengan dialog konfirmasi; penilaiannya ikut terhapus).
+   - **Ekspor CSV** berisi daftar yang sedang terfilter dan terurut beserta tautan YouTube, repository GitHub, dan deployment (UTF-8 BOM, pemisah baris CRLF, aman untuk nama dengan koma/kutip/baris baru).
 3. **Penilaian** — halaman pemberian skor juri; rincian di [Penilaian Karya (Juri)](#penilaian-karya-juri).
 4. **Pengaturan**
    - Informasi acara (nama, penyelenggara, tema, tenggat) dan seksi **Keamanan & Akses** berisi info akun yang sedang masuk (username, email, role) serta penjelasan sesi cookie HttpOnly.
-   - Ekspor seluruh data dalam format **JSON** (`meta` + semua record karya, termasuk karya contoh tersembunyi, + array `scores` penilaian juri; `meta` memuat `totalRecords`, `visibleWorks`, `hiddenDemos`, `totalScores`, `scoredVisibleWorks`, dan `storage: 'server'`) dan **CSV karya tampil** (hanya karya yang tampil di galeri publik).
-   - Ringkasan karya contoh aktif/tersembunyi dan tombol **Tampilkan Semua Karya Contoh**.
-   - **Zona berbahaya:** hapus semua karya peserta beserta penilaiannya, dan **Reset Data Server** (menghapus karya peserta, menghapus penilaian sehingga skor contoh kembali ke bawaan dari `score_defaults`, serta menampilkan kembali semua karya contoh), masing-masing dengan dialog konfirmasi.
+   - Ekspor data: **JSON** (`meta` dengan `totalRecords`, `totalScores`, `scoredWorks`, `storage: 'server'` + semua record karya termasuk `githubUrl`/`deploymentUrl` + array `scores` penilaian juri) dan **CSV karya** (termasuk kolom tautan GitHub & deployment).
+   - **Zona berbahaya:** hapus semua karya peserta beserta penilaiannya (dengan dialog konfirmasi).
 
-Sidebar menampilkan lencana jumlah karya tampil di galeri pada menu **Karya Peserta** dan jumlah karya tampil yang belum dinilai pada menu **Penilaian** (mis. `06` dan `02` pada data awal), plus info akun (username + email) dan status server di bagian bawah. Toast dipakai untuk umpan balik aksi: masuk ("Berhasil masuk"), keluar ("Berhasil keluar", tetap tampil di halaman login), simpan/perbarui penilaian ("Penilaian berhasil disimpan" / "Penilaian diperbarui" beserta total dan rata-rata), kelola karya, ekspor, dan reset.
+Sidebar menampilkan lencana jumlah karya tampil di galeri pada menu **Karya Peserta** dan jumlah karya tampil yang belum dinilai pada menu **Penilaian** (mis. `06` dan `02`), plus info akun (username + email) dan status server di bagian bawah. Toast dipakai untuk umpan balik aksi: masuk ("Berhasil masuk"), keluar ("Berhasil keluar", tetap tampil di halaman login), simpan/perbarui penilaian ("Penilaian berhasil disimpan" / "Penilaian diperbarui" beserta total dan rata-rata), kelola karya, dan ekspor.
 
-Modal tambah/edit memakai aturan validasi yang sama dengan formulir publik (nama dipisah baris/koma, instansi 2–100 karakter, URL YouTube yang dinormalisasi) dan menampilkan pratinjau thumbnail saat URL valid. Dialog konfirmasi dan seluruh modal mendukung tombol `Escape`, kunci fokus, animasi keluar (`useModalTransition`), dan mengembalikan fokus ke pemicunya; drawer seluler ditutup lewat `Escape`, klik backdrop, tombol tutup, atau saat navigasi.
+Modal tambah/edit memakai aturan validasi yang sama dengan formulir publik (nama dipisah baris/koma, instansi 2–100 karakter, URL YouTube/GitHub/deployment yang dinormalisasi) dan menampilkan pratinjau thumbnail saat URL video valid. Dialog konfirmasi dan seluruh modal mendukung tombol `Escape`, kunci fokus, animasi keluar (`useModalTransition`), dan mengembalikan fokus ke pemicunya; drawer seluler ditutup lewat `Escape`, klik backdrop, tombol tutup, atau saat navigasi.
 
 ### Penilaian Karya (Juri)
 
-Halaman **Penilaian** di dashboard admin dipakai dewan juri untuk memberi dan memperbarui skor karya yang tampil di galeri publik (karya contoh tersembunyi tidak diikutkan). Halaman ini tidak menambah rute baru — tetap di `/admin` atau `#/admin`.
+Halaman **Penilaian** di dashboard admin dipakai dewan juri untuk memberi dan memperbarui skor karya yang tampil di galeri publik. Halaman ini tidak menambah rute baru — tetap di `/admin` atau `#/admin`.
 
 - **Ringkasan statistik** (empat kartu): **Total Karya Masuk** (karya tampil), **Sudah Dinilai** (dengan persentase penyelesaian), **Belum Dinilai**, dan **Rata-rata Skor Keseluruhan** (rata-rata dari rata-rata karya yang sudah dinilai, skala 0–100, format satu desimal gaya Indonesia seperti `85,1`).
 - **Daftar karya**:
@@ -569,27 +585,22 @@ Komponen admin tidak memanggil `fetch` secara langsung; semuanya melewati facade
 | `createSubmission(payload)` | Tambah karya (dipakai publik & admin) | `POST /api/submissions` |
 | `listScoreRecords()` | Baca penilaian untuk karya tampil | `GET /api/scores` |
 | `fetchPublicScore(submissionId)` | Detail penilaian satu karya tampil | `GET /api/submissions/:id/penilaian` |
-| `listAdminSubmissions()` | Baca semua karya termasuk contoh tersembunyi | `GET /api/admin/submissions` |
-| `listAdminScoreRecords()` | Baca semua penilaian (dengan `isDefault`) | `GET /api/admin/scores` |
+| `listAdminSubmissions()` | Baca seluruh karya (beserta tautan GitHub/deployment) | `GET /api/admin/submissions` |
+| `listAdminScoreRecords()` | Baca semua penilaian juri | `GET /api/admin/scores` |
 | `addAdminSubmission(payload)` | Tambah karya dari dashboard | `POST /api/admin/submissions` |
-| `updateSubmission(id, payload)` | Edit karya peserta (`createdAt`, `isDemo` dipertahankan) | `PUT /api/admin/submissions/:id` |
+| `updateSubmission(id, payload)` | Edit karya peserta (`createdAt` dipertahankan) | `PUT /api/admin/submissions/:id` |
 | `deleteSubmission(id)` | Hapus permanen karya peserta beserta penilaiannya | `DELETE /api/admin/submissions/:id` |
-| `hideDemoSubmission(id)` / `restoreDemoSubmission(id)` | Sembunyikan / tampilkan kembali satu karya contoh | `POST /api/admin/submissions/:id/hide` · `POST /api/admin/submissions/:id/restore` |
-| `restoreDemoSubmissions()` | Tampilkan kembali semua karya contoh | `POST /api/admin/demo/restore-all` |
 | `saveScoreRecord(submissionId, payload, { isUpdate })` | Simpan/perbarui (upsert) penilaian satu karya; memetakan 422 ke `ScoreValidationError` | `POST` (baru) / `PUT` (edit) `/api/penilaian/:submissionId` |
 | `clearUserSubmissions()` | Hapus semua karya peserta beserta penilaiannya | `DELETE /api/admin/participants` |
-| `resetAllData()` | Hapus karya peserta, pulihkan semua karya contoh, dan pulihkan skor bawaan | `POST /api/admin/reset` |
 
-`hasScoreOverrides` di `useAdminSubmissions` dihitung dari data admin: `records.some((record) => !record.isDefault)` — bernilai `true` bila ada penilaian yang bukan lagi skor bawaan (karya peserta yang dinilai atau skor karya contoh yang diubah admin).
-
-Nama berkas ekspor memakai tanggal WIB: `padeco-2026-karya-YYYY-MM-DD.csv` (ekspor dari halaman Karya Peserta), `padeco-2026-data-YYYY-MM-DD.json` (JSON lengkap; array `scores` memuat `submissionId`, `scores`, `total`, `average`, `note`, `updatedAt`), dan `padeco-2026-karya-tampil-YYYY-MM-DD.csv` (CSV karya tampil dari Pengaturan).
+Nama berkas ekspor memakai tanggal WIB: `padeco-2026-karya-YYYY-MM-DD.csv` (CSV karya, dipakai di halaman Karya Peserta maupun Pengaturan) dan `padeco-2026-data-YYYY-MM-DD.json` (JSON lengkap; array `scores` memuat `submissionId`, `scores`, `total`, `average`, `note`, `updatedAt`).
 
 ### Perilaku & Batasan Dashboard
 
 - **Autentikasi & otorisasi sepenuhnya di server.** Frontend hanya menampilkan/menyembunyikan UI berdasarkan jawaban `/api/auth/me` dan status 401/403 dari endpoint API. Menyembunyikan elemen di browser bukan kontrol keamanan — setiap endpoint admin dan penilaian tetap memeriksa JWT dan role `admin` di backend.
-- **Data tersimpan di server.** Semua perubahan admin (karya, penilaian, sembunyikan/tampilkan contoh, reset) langsung ditulis ke database SQLite dan terlihat oleh semua pengunjung galeri publik.
+- **Data tersimpan di server.** Semua perubahan admin (karya, penilaian, hapus) langsung ditulis ke database SQLite dan terlihat oleh semua pengunjung galeri publik.
 - **Satu penilaian per karya.** Skor yang diberikan lewat halaman Penilaian disimpan di tabel `scores` (satu record per `submissionId`, upsert) dengan `scored_by` mencatat akun admin terakhir yang menyimpan; tidak ada riwayat/jejak audit per juri.
-- **Karya contoh tidak dapat diedit atau dihapus permanen** dari dashboard — hanya disembunyikan/ditampilkan kembali (dan boleh dinilai). Server menolak `PUT`/`DELETE` untuk karya contoh dengan 400. Karya peserta dapat diedit dan dihapus.
+- **Karya peserta dapat diedit dan dihapus permanen** dari dashboard; menghapus karya ikut menghapus penilaiannya.
 - **Sesi berakhir** saat JWT kedaluwarsa (`JWT_EXPIRES_IN`, default 8 jam), cookie dihapus/diubah, akun dihapus/diubah role-nya di database, atau pengguna menekan **Keluar**. Permintaan berikutnya mendapat 401 → dashboard kembali ke login dengan notice "Sesi berakhir".
 
 ---
@@ -607,7 +618,7 @@ Nama berkas ekspor memakai tanggal WIB: `padeco-2026-karya-YYYY-MM-DD.csv` (eksp
 - **Query terparameterisasi.** Seluruh akses database di `server/db/repository.js` memakai prepared statement `better-sqlite3` dengan binding `?`; tidak ada string SQL yang disusun dari input pengguna. Constraint & `CHECK` di `schema.sql` menjadi lapis pertahanan terakhir (validitas JSON `members`, panjang field, format URL, rentang skor, role enum).
 - **Akun non-admin (`juri`).** Role `juri` disediakan untuk menguji otorisasi: login berhasil tetapi seluruh endpoint admin & penilaian menolak dengan 403, dan frontend mengakhiri sesi tersebut.
 - **Password hash bcrypt.** Cost default 12 (`BCRYPT_SALT_ROUNDS`, 10–15). Saat login dengan username tidak dikenal, server tetap menjalankan `bcrypt.compare` terhadap hash tiruan agar waktu respons tidak membocorkan keberadaan akun. Respons gagal selalu generik `"Username atau password salah."`.
-- **Data yang dikembalikan ke publik sudah disaring.** Endpoint publik hanya mengembalikan karya dengan `is_hidden = 0` dan skor milik karya tampil, tanpa kolom internal seperti `scoredBy` atau `password_hash`. Data admin (`/api/admin/*`, `/api/auth/me`) hanya untuk role `admin` dan tidak pernah menyertakan `password_hash`.
+- **Data yang dikembalikan ke publik sudah disaring.** Endpoint publik hanya mengembalikan kolom publik karya (termasuk `githubUrl`/`deploymentUrl`) dan skor milik karya tampil, tanpa kolom internal seperti `scoredBy` atau `password_hash`. Data admin (`/api/admin/*`, `/api/auth/me`) hanya untuk role `admin` dan tidak pernah menyertakan `password_hash`.
 - **Belum ada CAPTCHA atau moderasi otomatis.** Untuk acara publik berskala besar, pertimbangkan Cloudflare Turnstile di formulir kirim, rate limit tambahan untuk `POST /api/submissions`, dan backup berkala file SQLite (`data/padeco.db` beserta file `-wal`/`-shm` atau menggunakan `sqlite3 .backup`).
 - **Tenggat pengumpulan** hanya indikator visual di frontend. Untuk menutup pengiriman otomatis, tambahkan pengecekan waktu di `POST /api/submissions` (mis. tolak bila `Date.now() > Date.parse(APP_CONFIG.deadlineIso)`).
 - **Video YouTube** harus berstatus Publik atau Unlisted agar dapat diputar; video privat akan menampilkan thumbnail fallback dan iframe gagal memutar. Aplikasi tidak memanggil YouTube Data API sehingga tidak memerlukan API key.
@@ -623,7 +634,7 @@ Backend Express dan frontend hasil build (`dist/`) dapat dijalankan dari **satu 
 
 ### Opsi A — Satu origin (disarankan)
 
-1. Di server (VPS, Railway, Render, Fly.io, dsb.), set environment: `NODE_ENV=production`, `JWT_SECRET` acak panjang, `FRONTEND_ORIGIN=https://domain-anda`, `DATABASE_URL=file:/path/absolut/data/padeco.db` (gunakan volume persisten), `ADMIN_USERNAME`/`ADMIN_EMAIL`/`ADMIN_PASSWORD`, dan `SEED_DEMO_DATA=false` untuk produksi tanpa data contoh. Aktifkan `TRUST_PROXY=1` bila di belakang reverse proxy.
+1. Di server (VPS, Railway, Render, Fly.io, dsb.), set environment: `NODE_ENV=production`, `JWT_SECRET` acak panjang, `FRONTEND_ORIGIN=https://domain-anda`, `DATABASE_URL=file:/path/absolut/data/padeco.db` (gunakan volume persisten), dan `ADMIN_USERNAME`/`ADMIN_EMAIL`/`ADMIN_PASSWORD`. Aktifkan `TRUST_PROXY=1` bila di belakang reverse proxy.
 2. Jalankan `npm ci`, `npm run build`, lalu `npm run start` (script `prestart` otomatis menjalankan seed idempoten sebelum server hidup). Dengan `NODE_ENV=production`, Express menyajikan `dist/` untuk `/`, `/admin`, dan rute SPA lain, serta seluruh `/api/*` dari origin yang sama — tidak ada CORS lintas origin dan cookie `SameSite=strict` langsung bekerja.
 3. Pastikan HTTPS aktif (TLS di reverse proxy/penyedia) agar cookie `Secure` dikirim browser.
 4. Backup berkas database SQLite secara berkala.
@@ -640,7 +651,6 @@ Railway menjalankan build lalu `npm start`. Karena ada `prestart`, seed idempote
    - `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` — kredensial admin yang di-seed. **Password yang berlaku saat login adalah nilai `ADMIN_PASSWORD` di Railway**, bukan yang ada di `.env` lokal.
    - `DATABASE_URL=file:/data/padeco.db`
    - `TRUST_PROXY=1` (Railway berada di belakang reverse proxy; tanpa ini rate limit membaca IP proxy)
-   - `SEED_DEMO_DATA=false` untuk produksi tanpa 6 karya contoh (default `true`).
    - Jangan set `PORT`; Railway mengisinya otomatis.
 3. Tambahkan **Volume** ke service dengan mount path `/data` (menu service → **Volumes** → *Add Volume*). Tanpa volume, file SQLite di container bersifat sementara: karya, penilaian, dan akun bisa hilang setiap redeploy/restart.
 4. Generate domain di **Settings → Networking → Generate Domain** (atau pakai custom domain), lalu samakan nilainya dengan `FRONTEND_ORIGIN` dan deploy ulang.
@@ -649,7 +659,7 @@ Railway menjalankan build lalu `npm start`. Karena ada `prestart`, seed idempote
 
 > Tanpa `prestart`, database baru hasil deploy hanya berisi skema kosong (tanpa akun admin) sehingga semua percobaan login dibalas 401 `"Username atau password salah."`. Bila `ADMIN_PASSWORD` di Railway diubah, redeploy/restart service agar seed memperbarui hash password di database.
 
-> **Dockerfile / `.dockerignore`:** repositori ini tidak memiliki `Dockerfile` maupun `.dockerignore` (Railway memakai deteksi otomatis Railpack/Nixpacks dari root proyek). Bila Anda menambahkan Dockerfile sendiri, pastikan seluruh folder `server/` dan `dist/` ikut disalin — seed dan server tidak lagi membutuhkan folder `src/` (data contoh sudah berada di `server/db/` dan dimuat dinamis hanya saat `SEED_DEMO_DATA=true`).
+> **Dockerfile / `.dockerignore`:** repositori ini tidak memiliki `Dockerfile` maupun `.dockerignore` (Railway memakai deteksi otomatis Railpack/Nixpacks dari root proyek). Bila Anda menambahkan Dockerfile sendiri, pastikan seluruh folder `server/` dan `dist/` ikut disalin — seed dan server tidak membutuhkan folder `src/` (seed hanya membuat skema + akun admin dari `.env`).
 
 ### Opsi B — Frontend statis terpisah + API
 

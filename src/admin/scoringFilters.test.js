@@ -13,6 +13,9 @@ const SUBMISSIONS = [
     members: ['Tim Nusantara Creative', 'Raka Pratama'],
     institution: 'SMAN 1 Cilegon',
     youtubeId: 'WhWc3b3KhnY',
+    youtubeUrl: 'https://www.youtube.com/watch?v=WhWc3b3KhnY',
+    githubUrl: 'https://github.com/team-kode/agen-ai',
+    deploymentUrl: 'https://agen-ai-live.vercel.app',
     createdAt: '2026-12-19T19:42:00+07:00',
   },
   {
@@ -20,6 +23,9 @@ const SUBMISSIONS = [
     members: ['Aisyah Nur Fadhilah'],
     institution: 'MAN 2 Serang',
     youtubeId: 'UXqq0ZvbOnk',
+    youtubeUrl: 'https://www.youtube.com/watch?v=UXqq0ZvbOnk',
+    githubUrl: 'https://github.com/aisyah/nur',
+    deploymentUrl: 'https://aisyah-nur.vercel.app',
     createdAt: '2026-12-19T10:15:00+07:00',
   },
   {
@@ -27,6 +33,9 @@ const SUBMISSIONS = [
     members: ['Dewi Lestari Anjani'],
     institution: 'Universitas Al-Khairiyah',
     youtubeId: 'LXb3EKWsInQ',
+    youtubeUrl: 'https://www.youtube.com/watch?v=LXb3EKWsInQ',
+    githubUrl: null,
+    deploymentUrl: null,
     createdAt: '2026-12-18T20:08:00+07:00',
   },
   {
@@ -34,15 +43,10 @@ const SUBMISSIONS = [
     members: ['Tim Kreasi 24'],
     institution: 'SMK Negeri 1 Cilegon',
     youtubeId: 'R6MlUcmOul8',
+    youtubeUrl: 'https://www.youtube.com/watch?v=R6MlUcmOul8',
+    githubUrl: null,
+    deploymentUrl: null,
     createdAt: '2026-12-18T15:30:00+07:00',
-  },
-  {
-    id: 'h',
-    members: ['Tim Tersembunyi'],
-    institution: 'SMK Tersembunyi',
-    youtubeId: 'aqz-KE-bpKQ',
-    createdAt: '2026-12-18T12:00:00+07:00',
-    isHidden: true,
   },
 ];
 
@@ -60,16 +64,14 @@ const SCORES = {
   a: makeScore('a', [92, 88, 90, 87, 89], 'Demo agen AI sangat mulus'), // 446 / 89.2
   b: makeScore('b', [85, 82, 88, 84, 86], 'Fitur lengkap'), // 425 / 85.0
   c: makeScore('c', [78, 75, 80, 82, 79]), // 394 / 78.8
-  h: makeScore('h', [100, 100, 100, 100, 100]), // tersembunyi — diabaikan
 };
 
 describe('buildScoringRows', () => {
-  it('menghitung ringkasan & peringkat hanya untuk karya tampil yang sudah dinilai', () => {
+  it('menghitung ringkasan & peringkat untuk karya yang sudah dinilai', () => {
     const rows = buildScoringRows(SUBMISSIONS, SCORES);
     const byId = new Map(rows.map((row) => [row.id, row]));
 
     expect(rows).toHaveLength(4);
-    expect(byId.has('h')).toBe(false);
     expect(byId.get('a').summary).toEqual({ total: 446, average: 89.2 });
     expect(byId.get('a').rank).toBe(1);
     expect(byId.get('b').rank).toBe(2);
@@ -130,11 +132,14 @@ describe('filterScoringRows', () => {
     expect(filterScoringRows(rows, { status: 'all' })).toHaveLength(4);
   });
 
-  it('mencari nama, institusi, dan catatan tanpa membedakan huruf besar/kecil', () => {
+  it('mencari nama, institusi, catatan, dan tautan tanpa membedakan huruf besar/kecil', () => {
     expect(filterScoringRows(rows, { query: 'aisyah' }).map((row) => row.id)).toEqual(['b']);
     expect(filterScoringRows(rows, { query: 'sman 1' }).map((row) => row.id)).toEqual(['a']);
     expect(filterScoringRows(rows, { query: 'mulus' }).map((row) => row.id)).toEqual(['a']);
     expect(filterScoringRows(rows, { query: 'kreasi 24' }).map((row) => row.id)).toEqual(['d']);
+    expect(filterScoringRows(rows, { query: 'team-kode' }).map((row) => row.id)).toEqual(['a']);
+    expect(filterScoringRows(rows, { query: 'agen-ai-live' }).map((row) => row.id)).toEqual(['a']);
+    expect(filterScoringRows(rows, { query: 'UXqq0ZvbOnk' }).map((row) => row.id)).toEqual(['b']);
   });
 
   it('menggabungkan pencarian dan status', () => {
@@ -152,7 +157,7 @@ describe('getScoringStatusCounts & computeScoringStats', () => {
     expect(getScoringStatusCounts(null)).toEqual({ all: 0, scored: 0, unscored: 0 });
   });
 
-  it('menghitung statistik penilaian dari karya tampil saja', () => {
+  it('menghitung statistik penilaian dari seluruh karya', () => {
     const stats = computeScoringStats(SUBMISSIONS, SCORES);
     expect(stats.totalWorks).toBe(4);
     expect(stats.scoredCount).toBe(3);

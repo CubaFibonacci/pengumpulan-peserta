@@ -17,9 +17,10 @@ import { ApiError, apiRequest } from './api';
  *    institution: string,
  *    youtubeId: string,
  *    youtubeUrl: string,
+ *    githubUrl: string | null,   // null untuk karya lama yang belum punya tautan
+ *    deploymentUrl: string | null,
  *    createdAt: string,          // ISO-8601
- *    isDemo: boolean,
- *    isHidden?: boolean          // hanya pada respons admin
+ *    updatedAt?: string | null   // hanya pada respons admin
  *  }
  *
  *  Penilaian:
@@ -27,11 +28,10 @@ import { ApiError, apiRequest } from './api';
  *    submissionId: string,
  *    scores: { liveDemo, technical, functionality, presentation, uiux }, // 0–100
  *    note: string,
- *    updatedAt: string,          // ISO-8601
- *    isDefault?: boolean         // hanya pada respons admin
+ *    updatedAt: string           // ISO-8601
  *  }
  *
- *  Validasi penuh (format, rentang nilai, URL YouTube, XSS) dilakukan server.
+ *  Validasi penuh (format, rentang nilai, URL YouTube/GitHub/deployment, XSS) dilakukan server.
  *  Error validasi 422 dipetakan ke `SubmissionValidationError` /
  *  `ScoreValidationError` agar formulir bisa menampilkan pesan per kolom.
  * ============================================================================
@@ -96,7 +96,7 @@ export async function listSubmissions() {
 /**
  * Mengirim karya baru dari formulir publik.
  *
- * @param {{ members: string[] | string, institution: string, youtubeUrl: string }} payload
+ * @param {{ members: string[] | string, institution: string, youtubeUrl: string, githubUrl: string, deploymentUrl: string }} payload
  * @returns {Promise<object>}
  */
 export async function createSubmission(payload) {
@@ -139,7 +139,7 @@ export async function fetchPublicScore(submissionId) {
 // ---------------------------------------------------------------------------
 
 /**
- * Daftar seluruh karya untuk dashboard admin (termasuk karya tersembunyi).
+ * Daftar seluruh karya untuk dashboard admin.
  * @returns {Promise<Array<object>>}
  */
 export async function listAdminSubmissions() {
@@ -147,7 +147,7 @@ export async function listAdminSubmissions() {
 }
 
 /**
- * Daftar seluruh penilaian untuk dashboard admin (termasuk penanda `isDefault`).
+ * Daftar seluruh penilaian untuk dashboard admin.
  * @returns {Promise<Array<object>>}
  */
 export async function listAdminScoreRecords() {
@@ -157,7 +157,7 @@ export async function listAdminScoreRecords() {
 /**
  * Menambah karya peserta dari dashboard admin.
  *
- * @param {{ members: string[] | string, institution: string, youtubeUrl: string }} payload
+ * @param {{ members: string[] | string, institution: string, youtubeUrl: string, githubUrl: string, deploymentUrl: string }} payload
  * @returns {Promise<object>}
  */
 export async function addAdminSubmission(payload) {
@@ -177,7 +177,7 @@ export async function addAdminSubmission(payload) {
  * Memperbarui karya peserta yang sudah tersimpan (khusus admin).
  *
  * @param {string} id
- * @param {{ members: string[] | string, institution: string, youtubeUrl: string }} payload
+ * @param {{ members: string[] | string, institution: string, youtubeUrl: string, githubUrl: string, deploymentUrl: string }} payload
  * @returns {Promise<object>}
  */
 export async function updateSubmission(id, payload) {
@@ -204,51 +204,12 @@ export async function deleteSubmission(id) {
 }
 
 /**
- * Menyembunyikan satu karya contoh dari galeri publik dan statistik.
- *
- * @param {string} id
- * @returns {Promise<{ id: string, hidden: boolean }>}
- */
-export async function hideDemoSubmission(id) {
-  return unwrapData(await apiRequest(`${submissionPath(id)}/hide`, { method: 'POST' }));
-}
-
-/**
- * Menampilkan kembali satu karya contoh yang sebelumnya disembunyikan.
- *
- * @param {string} id
- * @returns {Promise<{ id: string, hidden: boolean }>}
- */
-export async function restoreDemoSubmission(id) {
-  return unwrapData(await apiRequest(`${submissionPath(id)}/restore`, { method: 'POST' }));
-}
-
-/**
- * Menampilkan kembali seluruh karya contoh yang disembunyikan.
- *
- * @returns {Promise<{ restored: number }>}
- */
-export async function restoreDemoSubmissions() {
-  return unwrapData(await apiRequest('/api/admin/demo/restore-all', { method: 'POST' }));
-}
-
-/**
- * Menghapus seluruh karya peserta beserta penilaiannya (karya contoh tidak tersentuh).
+ * Menghapus seluruh karya peserta beserta penilaiannya.
  *
  * @returns {Promise<{ removed: number, removedScores: number }>}
  */
 export async function clearUserSubmissions() {
   return unwrapData(await apiRequest('/api/admin/participants', { method: 'DELETE' }));
-}
-
-/**
- * Mengembalikan seluruh data ke kondisi awal di server: karya peserta dihapus,
- * karya contoh ditampilkan kembali, dan penilaian bawaan demo dipulihkan.
- *
- * @returns {Promise<{ removedSubmissions: number, restoredDemos: number, removedScores: number }>}
- */
-export async function resetAllData() {
-  return unwrapData(await apiRequest('/api/admin/reset', { method: 'POST' }));
 }
 
 /**
@@ -258,7 +219,7 @@ export async function resetAllData() {
  * @param {string} submissionId
  * @param {{ scores: Record<string, number>, note?: string }} payload
  * @param {{ isUpdate?: boolean }} [options]
- * @returns {Promise<{ submissionId: string, scores: Record<string, number>, note: string, updatedAt: string, isDefault: boolean }>}
+ * @returns {Promise<{ submissionId: string, scores: Record<string, number>, note: string, updatedAt: string }>}
  */
 export async function saveScoreRecord(submissionId, payload, { isUpdate = false } = {}) {
   const path = `/api/penilaian/${encodeURIComponent(String(submissionId ?? ''))}`;

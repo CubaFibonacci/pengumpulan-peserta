@@ -8,14 +8,10 @@ import {
   createSubmission,
   deleteSubmission,
   fetchPublicScore,
-  hideDemoSubmission,
   listAdminScoreRecords,
   listAdminSubmissions,
   listScoreRecords,
   listSubmissions,
-  resetAllData,
-  restoreDemoSubmission,
-  restoreDemoSubmissions,
   saveScoreRecord,
   sortByNewest,
   updateSubmission,
@@ -32,6 +28,8 @@ const PARTICIPANT_PAYLOAD = {
   members: ['Tim Uji Coba', 'Raka Pratama'],
   institution: 'SMAN 1 Cilegon',
   youtubeUrl: 'https://www.youtube.com/watch?v=WhWc3b3KhnY',
+  githubUrl: 'https://github.com/tim-uji-coba/padeco',
+  deploymentUrl: 'https://tim-uji-coba.vercel.app',
 };
 
 const SCORE_PAYLOAD = {
@@ -43,7 +41,6 @@ const SAVED_SCORE = {
   submissionId: 'sub-1',
   ...SCORE_PAYLOAD,
   updatedAt: '2026-12-20T10:00:00.000Z',
-  isDefault: false,
 };
 
 describe('submissionService — API client', () => {
@@ -65,13 +62,13 @@ describe('submissionService — API client', () => {
 
   it('listSubmissions & listScoreRecords membaca endpoint publik dengan cookie sesi', async () => {
     fetchMock
-      .mockResolvedValueOnce(jsonResponse({ data: [{ id: 'demo-1' }] }))
-      .mockResolvedValueOnce(jsonResponse({ data: [{ submissionId: 'demo-1' }] }));
+      .mockResolvedValueOnce(jsonResponse({ data: [{ id: 'sub-1' }] }))
+      .mockResolvedValueOnce(jsonResponse({ data: [{ submissionId: 'sub-1' }] }));
 
-    await expect(listSubmissions()).resolves.toEqual([{ id: 'demo-1' }]);
+    await expect(listSubmissions()).resolves.toEqual([{ id: 'sub-1' }]);
     expect(lastCall()).toMatchObject({ url: '/api/submissions', init: { credentials: 'include' } });
 
-    await expect(listScoreRecords()).resolves.toEqual([{ submissionId: 'demo-1' }]);
+    await expect(listScoreRecords()).resolves.toEqual([{ submissionId: 'sub-1' }]);
     expect(lastCall()).toMatchObject({ url: '/api/scores', init: { credentials: 'include' } });
   });
 
@@ -86,6 +83,21 @@ describe('submissionService — API client', () => {
     expect(init.method).toBe('POST');
     expect(init.credentials).toBe('include');
     expect(JSON.parse(init.body)).toEqual(PARTICIPANT_PAYLOAD);
+  });
+
+  it('createSubmission mengirim tautan repo & deployment pada body POST', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ data: { id: 'sub-1', ...PARTICIPANT_PAYLOAD } }, 201));
+
+    const created = await createSubmission(PARTICIPANT_PAYLOAD);
+
+    expect(created.id).toBe('sub-1');
+    expect(created.githubUrl).toBe('https://github.com/tim-uji-coba/padeco');
+    expect(created.deploymentUrl).toBe('https://tim-uji-coba.vercel.app');
+    const { init } = lastCall();
+    expect(JSON.parse(init.body)).toMatchObject({
+      githubUrl: 'https://github.com/tim-uji-coba/padeco',
+      deploymentUrl: 'https://tim-uji-coba.vercel.app',
+    });
   });
 
   it('createSubmission memetakan 422 menjadi SubmissionValidationError dengan fieldErrors', async () => {
@@ -191,36 +203,15 @@ describe('submissionService — API client', () => {
       init: { method: 'DELETE' },
     });
 
-    await hideDemoSubmission('demo-1');
-    expect(lastCall()).toMatchObject({
-      url: '/api/admin/submissions/demo-1/hide',
-      init: { method: 'POST' },
-    });
-
-    await restoreDemoSubmission('demo-1');
-    expect(lastCall()).toMatchObject({
-      url: '/api/admin/submissions/demo-1/restore',
-      init: { method: 'POST' },
-    });
-
-    await restoreDemoSubmissions();
-    expect(lastCall()).toMatchObject({
-      url: '/api/admin/demo/restore-all',
-      init: { method: 'POST' },
-    });
-
     await clearUserSubmissions();
     expect(lastCall()).toMatchObject({
       url: '/api/admin/participants',
       init: { method: 'DELETE' },
     });
 
-    await resetAllData();
-    expect(lastCall()).toMatchObject({ url: '/api/admin/reset', init: { method: 'POST' } });
-
-    await fetchPublicScore('demo-1');
+    await fetchPublicScore('sub-1');
     expect(lastCall()).toMatchObject({
-      url: '/api/submissions/demo-1/penilaian',
+      url: '/api/submissions/sub-1/penilaian',
       init: { method: 'GET' },
     });
 

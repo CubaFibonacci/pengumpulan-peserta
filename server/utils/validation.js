@@ -1,5 +1,6 @@
 import { parseMemberNames } from './members.js';
 import { parseYouTubeUrl } from './youtube.js';
+import { parseDeploymentUrl, parseGithubUrl } from './links.js';
 import { sanitizeIdentifier, sanitizePlainText } from './sanitize.js';
 
 /** Aturan penilaian (disamakan dengan `src/utils/scoring.js`, tidak diimpor dari `src/`). */
@@ -65,10 +66,40 @@ export function validateLoginPayload(body) {
 }
 
 /**
+ * Mengambil nilai tautan dari payload: camelCase diprioritaskan, snake_case diterima sebagai alias.
+ * @param {Record<string, unknown>} data
+ * @param {string} camelKey
+ * @param {string} snakeKey
+ */
+function readLinkField(data, camelKey, snakeKey) {
+  return data[camelKey] !== undefined ? data[camelKey] : data[snakeKey];
+}
+
+/**
+ * Memvalidasi satu kolom tautan; tipe selain string dianggap format tidak valid.
+ * @param {unknown} value
+ * @param {(raw: unknown) => { valid: boolean, url: string | null, error: string }} parser
+ * @param {string} typeError
+ */
+function validateLinkField(value, parser, typeError) {
+  if (value === undefined || value === null) return parser('');
+  if (typeof value !== 'string') return { valid: false, url: null, error: typeError };
+  return parser(value);
+}
+
+const GITHUB_FORMAT_ERROR =
+  'Format link Repository GitHub tidak valid. Contoh: https://github.com/username/repo';
+const DEPLOYMENT_FORMAT_ERROR =
+  'Format link Deployment tidak valid. Contoh: https://nama-aplikasi.vercel.app';
+
+/**
  * Validasi & sanitasi payload karya (dipakai endpoint publik dan admin).
  *
+ * Field tautan menerima `githubUrl`/`deploymentUrl` (camelCase, prioritas) atau
+ * `github_url`/`deployment_url` (snake_case). Keduanya wajib diisi untuk kiriman baru/edit.
+ *
  * @param {unknown} body
- * @returns {{ valid: boolean, errors: Record<string, string>, record: { members: string[], institution: string, youtubeId: string, youtubeUrl: string } | null }}
+ * @returns {{ valid: boolean, errors: Record<string, string>, record: { members: string[], institution: string, youtubeId: string, youtubeUrl: string, githubUrl: string, deploymentUrl: string } | null }}
  */
 export function validateSubmissionPayload(body) {
   const data = asPlainObject(body);
@@ -116,6 +147,26 @@ export function validateSubmissionPayload(body) {
     errors.youtubeUrl = youtube.error;
   }
 
+  // --- Link Repository GitHub ---
+  const github = validateLinkField(
+    readLinkField(data, 'githubUrl', 'github_url'),
+    parseGithubUrl,
+    GITHUB_FORMAT_ERROR,
+  );
+  if (!github.valid) {
+    errors.githubUrl = github.error;
+  }
+
+  // --- Link Deployment / Demo Live ---
+  const deployment = validateLinkField(
+    readLinkField(data, 'deploymentUrl', 'deployment_url'),
+    parseDeploymentUrl,
+    DEPLOYMENT_FORMAT_ERROR,
+  );
+  if (!deployment.valid) {
+    errors.deploymentUrl = deployment.error;
+  }
+
   if (Object.keys(errors).length > 0) {
     return { valid: false, errors, record: null };
   }
@@ -128,6 +179,8 @@ export function validateSubmissionPayload(body) {
       institution,
       youtubeId: youtube.videoId,
       youtubeUrl: youtube.canonicalUrl,
+      githubUrl: github.url,
+      deploymentUrl: deployment.url,
     },
   };
 }

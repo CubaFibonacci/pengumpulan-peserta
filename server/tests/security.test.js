@@ -6,6 +6,7 @@ import {
   VALID_SCORE_PAYLOAD,
   createJuriUser,
   createTestContext,
+  insertSubmission,
 } from './helpers.js';
 
 describe('CORS ketat + credentials', () => {
@@ -119,15 +120,11 @@ describe('RBAC: seluruh endpoint sensitif admin terlindungi', () => {
     ['GET', '/api/admin/scores'],
     ['GET', '/api/admin/users'],
     ['POST', '/api/admin/submissions'],
-    ['PUT', '/api/admin/submissions/demo-1'],
-    ['DELETE', '/api/admin/submissions/demo-1'],
-    ['POST', '/api/admin/submissions/demo-1/hide'],
-    ['POST', '/api/admin/submissions/demo-1/restore'],
-    ['POST', '/api/admin/demo/restore-all'],
+    ['PUT', '/api/admin/submissions/sub-1'],
+    ['DELETE', '/api/admin/submissions/sub-1'],
     ['DELETE', '/api/admin/participants'],
-    ['POST', '/api/admin/reset'],
-    ['POST', '/api/penilaian/demo-1'],
-    ['PUT', '/api/penilaian/demo-1'],
+    ['POST', '/api/penilaian/sub-1'],
+    ['PUT', '/api/penilaian/sub-1'],
   ];
 
   it('tanpa cookie login → 401 Unauthorized untuk semua endpoint admin', async () => {
@@ -143,7 +140,7 @@ describe('RBAC: seluruh endpoint sensitif admin terlindungi', () => {
   it('token tidak valid / cookie palsu → 401 Unauthorized', async () => {
     const { app } = await createTestContext();
     const res = await request(app)
-      .put('/api/penilaian/demo-1')
+      .put('/api/penilaian/sub-1')
       .set('Cookie', 'padeco_admin_session=token.palsu.sekali')
       .send(VALID_SCORE_PAYLOAD);
     expect(res.status).toBe(401);
@@ -152,6 +149,12 @@ describe('RBAC: seluruh endpoint sensitif admin terlindungi', () => {
   it('role non-admin (juri) yang login sah → 403 Forbidden di semua endpoint admin, data tidak berubah', async () => {
     const { app, db, repo } = await createTestContext();
     const juri = await createJuriUser(db);
+    insertSubmission(db, { id: 'sub-1' });
+    repo.upsertScore(
+      'sub-1',
+      { scores: { liveDemo: 55, technical: 55, functionality: 55, presentation: 55, uiux: 55 }, note: 'Awal.' },
+      null,
+    );
 
     const login = await request(app)
       .post('/api/auth/login')
@@ -169,10 +172,13 @@ describe('RBAC: seluruh endpoint sensitif admin terlindungi', () => {
     const me = await request(app).get('/api/auth/me').set('Cookie', cookie);
     expect(me.status).toBe(403);
 
-    // Penilaian demo-1 tidak berubah (tetap skor bawaan 92).
-    expect(repo.getPublicScore('demo-1').scores.liveDemo).toBe(92);
-    // Karya contoh tidak terhapus/tersembunyi.
-    expect(repo.getPublicSubmission('demo-1')).toBeTruthy();
-    expect(repo.listAdminSubmissions()).toHaveLength(6);
+    // Penilaian sub-1 tidak berubah oleh percobaan juri.
+    expect(repo.getPublicScore('sub-1')).toMatchObject({
+      scores: { liveDemo: 55, technical: 55, functionality: 55, presentation: 55, uiux: 55 },
+      note: 'Awal.',
+    });
+    // Karya peserta tidak terhapus/diubah.
+    expect(repo.getPublicSubmission('sub-1')).toBeTruthy();
+    expect(repo.listAdminSubmissions()).toHaveLength(1);
   });
 });

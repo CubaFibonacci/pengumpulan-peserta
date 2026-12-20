@@ -53,10 +53,52 @@ export function openDatabase(databaseUrl) {
 }
 
 /**
- * Membuat tabel & indeks bila belum ada (idempoten).
+ * Daftar nama kolom sebuah tabel (aman karena nama tabel selalu konstanta internal).
+ * @param {import('better-sqlite3').Database} db
+ * @param {string} table
+ * @returns {string[]}
+ */
+function getTableColumns(db, table) {
+  return db
+    .prepare(`PRAGMA table_info(${table})`)
+    .all()
+    .map((column) => column.name);
+}
+
+/**
+ * Membuat tabel & indeks bila belum ada, memigrasikan database versi lama,
+ * dan membersihkan sisa data demo (idempoten).
+ *
+ * Langkah migrasi untuk database lama:
+ * 1. Tambah kolom `github_url` & `deployment_url` (nullable) bila belum ada.
+ * 2. Hapus baris karya demo (`is_demo = 1`) beserta penilaiannya — data peserta
+ *    dan akun admin tidak disentuh.
+ * 3. Hapus tabel `score_defaults` dan indeks `idx_submissions_visibility` peninggalan fitur demo.
+ *
  * @param {import('better-sqlite3').Database} db
  */
 export function migrate(db) {
   db.exec(SCHEMA_SQL);
+
+  const submissionColumns = getTableColumns(db, 'submissions');
+  if (!submissionColumns.includes('github_url')) {
+    db.exec('ALTER TABLE submissions ADD COLUMN github_url TEXT');
+  }
+  if (!submissionColumns.includes('deployment_url')) {
+    db.exec('ALTER TABLE submissions ADD COLUMN deployment_url TEXT');
+  }
+
+  const cleanupLegacyDemo = db.transaction(() => {
+    if (submissionColumns.includes('is_demo')) {
+      db.prepare(
+        'DELETE FROM scores WHERE submission_id IN (SELECT id FROM submissions WHERE is_demo = 1)',
+      ).run();
+      db.prepare('DELETE FROM submissions WHERE is_demo = 1').run();
+    }
+    db.exec('DROP INDEX IF EXISTS idx_submissions_visibility');
+    db.exec('DROP TABLE IF EXISTS score_defaults');
+  });
+  cleanupLegacyDemo();
+
   return db;
 }

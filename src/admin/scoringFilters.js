@@ -34,18 +34,17 @@ function compareNames(a, b) {
 }
 
 /**
- * Menggabungkan karya yang tampil dengan penilaiannya, lengkap dengan ringkasan
+ * Menggabungkan karya dengan penilaiannya, lengkap dengan ringkasan
  * total/rata-rata dan peringkat papan skor (hanya untuk karya yang sudah dinilai).
- * Karya yang disembunyikan tidak diikutkan.
  *
- * @param {Array<object>} submissions seluruh karya (termasuk yang tersembunyi)
+ * @param {Array<object>} submissions seluruh karya
  * @param {Array<object> | Record<string, object> | null} scoresById
  * @returns {Array<object>}
  */
 export function buildScoringRows(submissions, scoresById) {
-  const visible = (Array.isArray(submissions) ? submissions : []).filter((item) => !item.isHidden);
+  const list = Array.isArray(submissions) ? submissions : [];
 
-  const rows = visible.map((item) => {
+  const rows = list.map((item) => {
     const record = lookupScore(scoresById, item.id);
     const summary = record ? calculateScoreSummary(record.scores) : null;
     return {
@@ -93,6 +92,9 @@ export function filterScoringRows(rows, filters = {}) {
       row.institution ?? '',
       row.score?.note ?? '',
       row.youtubeId ?? '',
+      row.youtubeUrl ?? '',
+      row.githubUrl ?? '',
+      row.deploymentUrl ?? '',
     ].join(' ');
 
     return normalizeSearchText(haystack).includes(normalizedQuery);
@@ -161,20 +163,19 @@ export function getScoringStatusCounts(rows) {
 }
 
 /**
- * Statistik penilaian untuk dashboard: total karya tampil, jumlah sudah/belum
+ * Statistik penilaian untuk dashboard: total karya, jumlah sudah/belum
  * dinilai, dan rata-rata skor keseluruhan (skala 0–100) dari karya yang dinilai.
- * Karya yang disembunyikan tidak dihitung.
  *
- * @param {Array<object>} submissions seluruh karya (termasuk yang tersembunyi)
+ * @param {Array<object>} submissions seluruh karya
  * @param {Array<object> | Record<string, object> | null} scoresById
  * @returns {{ totalWorks: number, scoredCount: number, unscoredCount: number, overallAverage: number | null, completionRate: number }}
  */
 export function computeScoringStats(submissions, scoresById) {
-  const visible = (Array.isArray(submissions) ? submissions : []).filter((item) => !item.isHidden);
+  const list = Array.isArray(submissions) ? submissions : [];
   let scoredCount = 0;
   let sumAverage = 0;
 
-  for (const item of visible) {
+  for (const item of list) {
     const record = lookupScore(scoresById, item.id);
     const summary = record ? calculateScoreSummary(record.scores) : null;
     if (summary) {
@@ -183,7 +184,7 @@ export function computeScoringStats(submissions, scoresById) {
     }
   }
 
-  const totalWorks = visible.length;
+  const totalWorks = list.length;
   return {
     totalWorks,
     scoredCount,

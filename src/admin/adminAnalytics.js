@@ -89,7 +89,7 @@ function formatDateRange(startUtc, endUtc) {
 /**
  * Menyusun deret jumlah karya per hari selama `days` hari terakhir (termasuk hari ini, WIB).
  *
- * @param {Array<object>} submissions karya yang sudah difilter (tanpa yang tersembunyi)
+ * @param {Array<object>} submissions karya yang akan dihitung
  * @param {Date} [now]
  * @param {number} [days]
  * @returns {{
@@ -149,33 +149,26 @@ export function buildDailySeries(submissions, now = new Date(), days = 7) {
 }
 
 /**
- * Statistik ringkas dashboard. Karya contoh yang disembunyikan tidak dihitung.
+ * Statistik ringkas dashboard.
  *
- * @param {Array<object>} submissions seluruh karya (termasuk yang tersembunyi)
+ * @param {Array<object>} submissions seluruh karya
  */
 export function computeAdminStats(submissions) {
   const all = Array.isArray(submissions) ? submissions : [];
-  const visible = all.filter((item) => !item.isHidden);
-  const participantWorks = visible.filter((item) => !item.isDemo).length;
-  const demoActive = visible.filter((item) => item.isDemo).length;
-  const hiddenDemos = all.filter((item) => item.isDemo && item.isHidden).length;
 
   const institutions = new Set(
-    visible
+    all
       .map((item) => normalizeSearchText(String(item.institution ?? '').replace(/\s+/g, ' ')))
       .filter(Boolean),
   );
-  const totalNames = visible.reduce((total, item) => total + (item.members?.length ?? 0), 0);
+  const totalNames = all.reduce((total, item) => total + (item.members?.length ?? 0), 0);
 
   return {
-    visible,
-    totalWorks: visible.length,
-    participantWorks,
-    demoActive,
-    hiddenDemos,
+    visible: all,
+    totalWorks: all.length,
     totalInstitutions: institutions.size,
     totalNames,
-    averageNames: visible.length > 0 ? totalNames / visible.length : 0,
+    averageNames: all.length > 0 ? totalNames / all.length : 0,
   };
 }
 
@@ -188,7 +181,7 @@ export function computeAdminStats(submissions) {
  * @returns {{ items: Array<{ name: string, count: number, share: number }>, totalInstitutions: number, othersCount: number }}
  */
 export function buildInstitutionRanking(submissions, limit = 5) {
-  const visible = (submissions ?? []).filter((item) => !item.isHidden);
+  const visible = submissions ?? [];
   const groups = new Map();
 
   for (const item of visible) {

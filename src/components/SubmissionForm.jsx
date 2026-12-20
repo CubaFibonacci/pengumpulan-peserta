@@ -5,6 +5,8 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  GitBranch,
+  Globe,
   Info,
   Play,
   Send,
@@ -14,14 +16,21 @@ import { YouTubeIcon } from './BrandIcons';
 import { YouTubeThumbnail } from './YouTubeThumbnail';
 import { parseMemberNames } from '../utils/members';
 import { parseYouTubeUrl } from '../utils/youtube';
+import { parseDeploymentUrl, parseGithubUrl } from '../utils/links';
 
-const INITIAL_VALUES = { members: '', institution: '', youtubeUrl: '' };
-const FIELD_ORDER = ['members', 'institution', 'youtubeUrl'];
+const INITIAL_VALUES = {
+  members: '',
+  institution: '',
+  youtubeUrl: '',
+  githubUrl: '',
+  deploymentUrl: '',
+};
+const FIELD_ORDER = ['members', 'institution', 'youtubeUrl', 'githubUrl', 'deploymentUrl'];
 
 /**
  * Validasi satu kolom berdasarkan nilai form terkini.
- * @param {'members' | 'institution' | 'youtubeUrl'} field
- * @param {{ members: string, institution: string, youtubeUrl: string }} values
+ * @param {'members' | 'institution' | 'youtubeUrl' | 'githubUrl' | 'deploymentUrl'} field
+ * @param {{ members: string, institution: string, youtubeUrl: string, githubUrl: string, deploymentUrl: string }} values
  * @returns {string} pesan error, atau string kosong bila valid
  */
 function getFieldError(field, values) {
@@ -45,6 +54,14 @@ function getFieldError(field, values) {
     return parseYouTubeUrl(values.youtubeUrl).error;
   }
 
+  if (field === 'githubUrl') {
+    return parseGithubUrl(values.githubUrl).error;
+  }
+
+  if (field === 'deploymentUrl') {
+    return parseDeploymentUrl(values.deploymentUrl).error;
+  }
+
   return '';
 }
 
@@ -52,7 +69,15 @@ function getFieldError(field, values) {
  * Formulir pengumpulan karya dengan validasi real-time, pratinjau thumbnail
  * YouTube, dan status pengiriman.
  *
- * @param {{ onSubmit: (payload: { members: string[], institution: string, youtubeUrl: string }) => Promise<object> }} props
+ * @param {{
+ *   onSubmit: (payload: {
+ *     members: string[],
+ *     institution: string,
+ *     youtubeUrl: string,
+ *     githubUrl: string,
+ *     deploymentUrl: string
+ *   }) => Promise<object>
+ * }} props
  */
 export function SubmissionForm({ onSubmit }) {
   const [values, setValues] = useState(INITIAL_VALUES);
@@ -64,14 +89,26 @@ export function SubmissionForm({ onSubmit }) {
   const membersRef = useRef(null);
   const institutionRef = useRef(null);
   const youtubeRef = useRef(null);
-  const fieldRefs = { members: membersRef, institution: institutionRef, youtubeUrl: youtubeRef };
+  const githubRef = useRef(null);
+  const deploymentRef = useRef(null);
+  const fieldRefs = {
+    members: membersRef,
+    institution: institutionRef,
+    youtubeUrl: youtubeRef,
+    githubUrl: githubRef,
+    deploymentUrl: deploymentRef,
+  };
 
   const members = useMemo(() => parseMemberNames(values.members), [values.members]);
   const youtube = useMemo(() => parseYouTubeUrl(values.youtubeUrl), [values.youtubeUrl]);
+  const github = useMemo(() => parseGithubUrl(values.githubUrl), [values.githubUrl]);
+  const deployment = useMemo(() => parseDeploymentUrl(values.deploymentUrl), [values.deploymentUrl]);
 
   const memberError = touched.members ? errors.members : '';
   const institutionError = touched.institution ? errors.institution : '';
   const youtubeError = touched.youtubeUrl ? errors.youtubeUrl : '';
+  const githubError = touched.githubUrl ? errors.githubUrl : '';
+  const deploymentError = touched.deploymentUrl ? errors.deploymentUrl : '';
 
   const handleChange = (field) => (event) => {
     const nextValues = { ...values, [field]: event.target.value };
@@ -98,7 +135,11 @@ export function SubmissionForm({ onSubmit }) {
       if (message) nextErrors[field] = message;
     });
 
-    setTouched({ members: true, institution: true, youtubeUrl: true });
+    const allTouched = {};
+    FIELD_ORDER.forEach((field) => {
+      allTouched[field] = true;
+    });
+    setTouched(allTouched);
     setErrors(nextErrors);
     setSubmitError('');
 
@@ -115,6 +156,8 @@ export function SubmissionForm({ onSubmit }) {
         members,
         institution: values.institution.replace(/\s+/g, ' ').trim(),
         youtubeUrl: youtube.canonicalUrl,
+        githubUrl: github.url,
+        deploymentUrl: deployment.url,
       });
 
       setValues(INITIAL_VALUES);
@@ -124,7 +167,7 @@ export function SubmissionForm({ onSubmit }) {
       if (error && typeof error === 'object' && error.fieldErrors) {
         const fieldErrors = error.fieldErrors;
         setErrors((previous) => ({ ...previous, ...fieldErrors }));
-        setTouched({ members: true, institution: true, youtubeUrl: true });
+        setTouched(allTouched);
         const firstInvalid = FIELD_ORDER.find((field) => fieldErrors[field]);
         if (firstInvalid) fieldRefs[firstInvalid].current?.focus();
       } else {
@@ -151,7 +194,7 @@ export function SubmissionForm({ onSubmit }) {
             Isi data karyamu
           </h3>
           <p className="mt-1.5 text-sm font-medium leading-relaxed text-muted">
-            Tiga kolom wajib, sekitar satu menit selesai.
+            Lima kolom wajib, sekitar satu menit selesai.
           </p>
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-full border border-navy-900/10 bg-cream/70 px-3 py-1.5 text-[11px] font-bold text-navy-800">
@@ -359,6 +402,123 @@ export function SubmissionForm({ onSubmit }) {
           <p id="youtube-help" className="field-helper">
             Tempel tautan video YouTube (format watch, youtu.be, atau Shorts). Pastikan video
             dapat diakses publik atau unlisted.
+          </p>
+        </div>
+
+        {/* 4. Link Repository GitHub */}
+        <div>
+          <div className="mb-2.5 flex items-center justify-between gap-2">
+            <label htmlFor="githubUrl" className="field-label">
+              <span className="field-index" aria-hidden="true">
+                4
+              </span>
+              Link Repository GitHub
+              <span className="text-red-600" aria-hidden="true">
+                *
+              </span>
+            </label>
+          </div>
+
+          <div className="relative">
+            <GitBranch
+              size={18}
+              strokeWidth={2.1}
+              className="field-icon"
+              aria-hidden="true"
+            />
+            <input
+              id="githubUrl"
+              ref={githubRef}
+              name="githubUrl"
+              type="url"
+              inputMode="url"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck="false"
+              maxLength={500}
+              value={values.githubUrl}
+              onChange={handleChange('githubUrl')}
+              onBlur={handleBlur('githubUrl')}
+              readOnly={isSubmitting}
+              required
+              placeholder="https://github.com/username/repo"
+              className={`field-input ${githubError ? 'has-error' : ''}`}
+              aria-invalid={Boolean(githubError)}
+              aria-describedby={`github-help${githubError ? ' github-error' : ''}`}
+            />
+            {github.valid && (
+              <span className="field-valid-icon" aria-hidden="true">
+                <Check size={13} strokeWidth={3} />
+              </span>
+            )}
+          </div>
+
+          {githubError && (
+            <p id="github-error" className="field-error" role="alert">
+              <AlertCircle size={14} strokeWidth={2.4} aria-hidden="true" />
+              <span>{githubError}</span>
+            </p>
+          )}
+
+          <p id="github-help" className="field-helper">
+            Tempel tautan repositori kode karyamu di GitHub (format
+            https://github.com/username/repo). Pastikan repositori dapat diakses publik.
+          </p>
+        </div>
+
+        {/* 5. Link Deployment / Demo Live */}
+        <div>
+          <div className="mb-2.5 flex items-center justify-between gap-2">
+            <label htmlFor="deploymentUrl" className="field-label">
+              <span className="field-index" aria-hidden="true">
+                5
+              </span>
+              Link Deployment / Demo Live
+              <span className="text-red-600" aria-hidden="true">
+                *
+              </span>
+            </label>
+          </div>
+
+          <div className="relative">
+            <Globe size={18} strokeWidth={2.1} className="field-icon" aria-hidden="true" />
+            <input
+              id="deploymentUrl"
+              ref={deploymentRef}
+              name="deploymentUrl"
+              type="url"
+              inputMode="url"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck="false"
+              maxLength={500}
+              value={values.deploymentUrl}
+              onChange={handleChange('deploymentUrl')}
+              onBlur={handleBlur('deploymentUrl')}
+              readOnly={isSubmitting}
+              required
+              placeholder="https://nama-aplikasi.vercel.app"
+              className={`field-input ${deploymentError ? 'has-error' : ''}`}
+              aria-invalid={Boolean(deploymentError)}
+              aria-describedby={`deployment-help${deploymentError ? ' deployment-error' : ''}`}
+            />
+            {deployment.valid && (
+              <span className="field-valid-icon" aria-hidden="true">
+                <Check size={13} strokeWidth={3} />
+              </span>
+            )}
+          </div>
+
+          {deploymentError && (
+            <p id="deployment-error" className="field-error" role="alert">
+              <AlertCircle size={14} strokeWidth={2.4} aria-hidden="true" />
+              <span>{deploymentError}</span>
+            </p>
+          )}
+
+          <p id="deployment-help" className="field-helper">
+            Tempel tautan aplikasi yang sudah di-deploy dan bisa langsung dicoba juri (mis.
+            Vercel, Netlify, Railway, atau hosting lain). Bukan alamat localhost.
           </p>
         </div>
       </div>

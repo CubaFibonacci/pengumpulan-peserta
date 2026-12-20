@@ -21,11 +21,11 @@ describe('apiRequest', () => {
   });
 
   it('mengirim cookie sesi (credentials include) dan mengurai body JSON', async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse({ data: [{ id: 'demo-1' }] }));
+    fetchMock.mockResolvedValueOnce(jsonResponse({ data: [{ id: 'sub-1' }] }));
 
     const payload = await apiRequest('/api/submissions');
 
-    expect(payload).toEqual({ data: [{ id: 'demo-1' }] });
+    expect(payload).toEqual({ data: [{ id: 'sub-1' }] });
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe('/api/submissions');
     expect(init.method).toBe('GET');
@@ -37,13 +37,13 @@ describe('apiRequest', () => {
   it('mengirim body JSON untuk POST/PUT dengan Content-Type yang tepat', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ data: { ok: true } }));
 
-    await apiRequest('/api/penilaian/demo-1', {
+    await apiRequest('/api/penilaian/sub-1', {
       method: 'PUT',
       body: { scores: { liveDemo: 90 }, note: 'Mantap' },
     });
 
     const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe('/api/penilaian/demo-1');
+    expect(url).toBe('/api/penilaian/sub-1');
     expect(init.method).toBe('PUT');
     expect(init.credentials).toBe('include');
     expect(init.headers['Content-Type']).toBe('application/json');
@@ -58,7 +58,7 @@ describe('apiRequest', () => {
       ),
     );
 
-    const error = await apiRequest('/api/penilaian/demo-1', { method: 'POST', body: {} }).catch(
+    const error = await apiRequest('/api/penilaian/sub-1', { method: 'POST', body: {} }).catch(
       (caught) => caught,
     );
 

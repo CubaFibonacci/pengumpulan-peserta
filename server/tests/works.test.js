@@ -4,56 +4,89 @@ import {
   VALID_SCORE_PAYLOAD,
   VALID_SUBMISSION_PAYLOAD,
   createTestContext,
+  insertSubmission,
   loginAdmin,
 } from './helpers.js';
 
-const PUBLIC_SUBMISSION_KEYS = ['createdAt', 'id', 'institution', 'isDemo', 'members', 'youtubeId', 'youtubeUrl'];
+const PUBLIC_SUBMISSION_KEYS = [
+  'createdAt',
+  'deploymentUrl',
+  'githubUrl',
+  'id',
+  'institution',
+  'members',
+  'youtubeId',
+  'youtubeUrl',
+].sort();
+const ADMIN_SUBMISSION_KEYS = [...PUBLIC_SUBMISSION_KEYS, 'updatedAt'].sort();
 const PUBLIC_SCORE_KEYS = ['note', 'scores', 'submissionId', 'updatedAt'];
 
 describe('endpoint publik (tanpa login)', () => {
-  it('GET /api/submissions hanya mengembalikan kolom aman untuk publik', async () => {
-    const { app } = await createTestContext();
-    const res = await request(app).get('/api/submissions');
+  it('galeri kosong secara default (tanpa data dummy) dan hanya mengembalikan kolom aman untuk publik', async () => {
+    const { app, db } = await createTestContext();
 
+    const empty = await request(app).get('/api/submissions');
+    expect(empty.status).toBe(200);
+    expect(empty.body.data).toEqual([]);
+
+    insertSubmission(db, { id: 'sub-lama', createdAt: '2026-12-18T10:00:00.000Z' });
+    insertSubmission(db, { id: 'sub-baru', createdAt: '2026-12-20T10:00:00.000Z' });
+
+    const res = await request(app).get('/api/submissions');
     expect(res.status).toBe(200);
-    expect(res.body.data).toHaveLength(6);
+    expect(res.body.data.map((item) => item.id)).toEqual(['sub-baru', 'sub-lama']);
 
     for (const item of res.body.data) {
       expect(Object.keys(item).sort()).toEqual(PUBLIC_SUBMISSION_KEYS);
+      expect(item.isDemo).toBeUndefined();
       expect(item.isHidden).toBeUndefined();
       expect(item.updatedAt).toBeUndefined();
     }
+    expect(res.body.data[0]).toMatchObject({
+      id: 'sub-baru',
+      members: ['Tim Uji Coba', 'Raka Pratama'],
+      githubUrl: 'https://github.com/tim-uji/repo-uji',
+      deploymentUrl: 'https://tim-uji.vercel.app',
+    });
+  });
 
-    // Terbaru lebih dulu.
-    const times = res.body.data.map((item) => new Date(item.createdAt).getTime());
-    expect(times).toEqual([...times].sort((a, b) => b - a));
-    expect(res.body.data[0]).toMatchObject({ id: 'demo-1', isDemo: true, members: expect.any(Array) });
+  it('GET /api/submissions/:id mengembalikan detail publik; karya lama tanpa tautan bernilai null', async () => {
+    const { app, db } = await createTestContext();
+    insertSubmission(db, { id: 'sub-lama', githubUrl: null, deploymentUrl: null });
+
+    const detail = await request(app).get('/api/submissions/sub-lama');
+    expect(detail.status).toBe(200);
+    expect(Object.keys(detail.body.data).sort()).toEqual(PUBLIC_SUBMISSION_KEYS);
+    expect(detail.body.data).toMatchObject({ id: 'sub-lama', githubUrl: null, deploymentUrl: null });
+
+    expect((await request(app).get('/api/submissions/tidak-ada')).status).toBe(404);
+    expect((await request(app).get('/api/submissions/bad%20id')).status).toBe(404);
   });
 
   it('GET /api/scores & GET /api/submissions/:id/penilaian dapat diakses publik dengan data aman', async () => {
-    const { app } = await createTestContext();
+    const { app, db, repo } = await createTestContext();
+    insertSubmission(db, { id: 'sub-1' });
+    insertSubmission(db, { id: 'sub-2' });
+    repo.upsertScore('sub-1', VALID_SCORE_PAYLOAD, 1);
 
     const scores = await request(app).get('/api/scores');
     expect(scores.status).toBe(200);
-    expect(scores.body.data).toHaveLength(4);
+    expect(scores.body.data).toHaveLength(1);
     for (const record of scores.body.data) {
       expect(Object.keys(record).sort()).toEqual(PUBLIC_SCORE_KEYS);
       expect(record.isDefault).toBeUndefined();
       expect(record.scoredBy).toBeUndefined();
     }
 
-    const detail = await request(app).get('/api/submissions/demo-1/penilaian');
+    const detail = await request(app).get('/api/submissions/sub-1/penilaian');
     expect(detail.status).toBe(200);
-    expect(detail.body.data.submissionId).toBe('demo-1');
-    expect(detail.body.data.scores).toEqual({
-      liveDemo: 92,
-      technical: 88,
-      functionality: 90,
-      presentation: 87,
-      uiux: 89,
+    expect(detail.body.data).toMatchObject({
+      submissionId: 'sub-1',
+      scores: VALID_SCORE_PAYLOAD.scores,
+      note: VALID_SCORE_PAYLOAD.note,
     });
 
-    const unscored = await request(app).get('/api/submissions/demo-5/penilaian');
+    const unscored = await request(app).get('/api/submissions/sub-2/penilaian');
     expect(unscored.status).toBe(200);
     expect(unscored.body.data).toBeNull();
 
@@ -61,13 +94,15 @@ describe('endpoint publik (tanpa login)', () => {
     expect(notFound.status).toBe(404);
   });
 
-  it('POST /api/submissions memvalidasi format YouTube, members, institution, dan membersihkan XSS', async () => {
+  it('POST /api/submissions memvalidasi format YouTube, tautan, teks, dan membersihkan XSS', async () => {
     const { app } = await createTestContext();
 
     const valid = await request(app).post('/api/submissions').send({
       members: ['<b>Tim</b> Aman', 'Raka <script>alert(1)</script>'],
       institution: 'SMAN 1 <img src=x onerror=alert(1)>Cilegon',
       youtubeUrl: 'https://youtu.be/WhWc3b3KhnY',
+      githubUrl: '  https://www.github.com/Tim-Aman/Aplikasi-Aman.git  ',
+      deploymentUrl: 'https://tim-aman.vercel.app/',
     });
     expect(valid.status).toBe(201);
     expect(valid.body.data).toMatchObject({
@@ -75,7 +110,8 @@ describe('endpoint publik (tanpa login)', () => {
       institution: 'SMAN 1 Cilegon',
       youtubeId: 'WhWc3b3KhnY',
       youtubeUrl: 'https://www.youtube.com/watch?v=WhWc3b3KhnY',
-      isDemo: false,
+      githubUrl: 'https://github.com/Tim-Aman/Aplikasi-Aman',
+      deploymentUrl: 'https://tim-aman.vercel.app',
     });
     expect(JSON.stringify(valid.body.data)).not.toMatch(/[<>]/);
     expect(Object.keys(valid.body.data).sort()).toEqual(PUBLIC_SUBMISSION_KEYS);
@@ -106,6 +142,8 @@ describe('endpoint publik (tanpa login)', () => {
       members: expect.any(String),
       institution: expect.any(String),
       youtubeUrl: expect.any(String),
+      githubUrl: expect.any(String),
+      deploymentUrl: expect.any(String),
     });
 
     const tooLong = await request(app)
@@ -118,20 +156,109 @@ describe('endpoint publik (tanpa login)', () => {
       .post('/api/submissions')
       .send({ ...VALID_SUBMISSION_PAYLOAD, institution: '<b></b>' });
     expect(onlyMarkup.status).toBe(422);
+  });
 
-    // Karya contoh yang disembunyikan tidak boleh terlihat lewat endpoint publik.
-    const { cookie } = await loginAdmin(app);
-    const hide = await request(app).post('/api/admin/submissions/demo-1/hide').set('Cookie', cookie);
-    expect(hide.status).toBe(200);
+  it('POST /api/submissions menolak Link Repository GitHub & Link Deployment yang tidak valid', async () => {
+    const { app } = await createTestContext();
 
-    const detail = await request(app).get('/api/submissions/demo-1');
-    expect(detail.status).toBe(404);
-    const scoreDetail = await request(app).get('/api/submissions/demo-1/penilaian');
-    expect(scoreDetail.status).toBe(404);
-    const publicList = await request(app).get('/api/submissions');
-    expect(publicList.body.data.some((item) => item.id === 'demo-1')).toBe(false);
-    const publicScores = await request(app).get('/api/scores');
-    expect(publicScores.body.data.some((record) => record.submissionId === 'demo-1')).toBe(false);
+    const invalidGithub = [
+      'https://gitlab.com/tim-uji/repo-uji',
+      'https://github.com/tim-uji',
+      'https://github.com/-tim/repo',
+      'github.com/tim-uji/repo-uji',
+      'javascript:alert(1)',
+      'https://github.com/tim uji/repo',
+    ];
+    for (const githubUrl of invalidGithub) {
+      const res = await request(app)
+        .post('/api/submissions')
+        .send({ ...VALID_SUBMISSION_PAYLOAD, githubUrl });
+      expect(res.status, githubUrl).toBe(422);
+      expect(res.body.fieldErrors.githubUrl, githubUrl).toBeTruthy();
+      expect(res.body.fieldErrors.deploymentUrl, githubUrl).toBeUndefined();
+    }
+
+    const invalidDeployment = [
+      'ftp://aplikasi.example.com',
+      'javascript:alert(1)',
+      'http://localhost:5173',
+      'https://aplikasi.localhost',
+      'https://intranet',
+      'aplikasi.vercel.app',
+      'https://aplikasi.example.com/a b',
+      `https://aplikasi.example.com/${'a'.repeat(500)}`,
+    ];
+    for (const deploymentUrl of invalidDeployment) {
+      const res = await request(app)
+        .post('/api/submissions')
+        .send({ ...VALID_SUBMISSION_PAYLOAD, deploymentUrl });
+      expect(res.status, deploymentUrl).toBe(422);
+      expect(res.body.fieldErrors.deploymentUrl, deploymentUrl).toBeTruthy();
+      expect(res.body.fieldErrors.githubUrl, deploymentUrl).toBeUndefined();
+    }
+
+    const nonString = await request(app)
+      .post('/api/submissions')
+      .send({ ...VALID_SUBMISSION_PAYLOAD, githubUrl: ['https://github.com/a/b'], deploymentUrl: { url: 'x' } });
+    expect(nonString.status).toBe(422);
+    expect(nonString.body.fieldErrors.githubUrl).toBeTruthy();
+    expect(nonString.body.fieldErrors.deploymentUrl).toBeTruthy();
+
+    // Payload invalid tidak boleh menambah karya ke galeri.
+    const list = await request(app).get('/api/submissions');
+    expect(list.body.data).toEqual([]);
+  });
+
+  it('POST /api/submissions menerima alias snake_case, memprioritaskan camelCase, dan menormalkan tautan', async () => {
+    const { app } = await createTestContext();
+
+    const snake = await request(app)
+      .post('/api/submissions')
+      .send({
+        members: ['Tim Snake'],
+        institution: 'SMAN 1 Cilegon',
+        youtubeUrl: 'https://youtu.be/WhWc3b3KhnY',
+        github_url: '  https://github.com/Tim-Snake/Repo-Snake/tree/main?tab=readme#atas  ',
+        deployment_url: 'https://App.Example.com/Demo/?ref=1#mulai',
+      });
+    expect(snake.status).toBe(201);
+    expect(snake.body.data).toMatchObject({
+      githubUrl: 'https://github.com/Tim-Snake/Repo-Snake',
+      deploymentUrl: 'https://app.example.com/Demo/?ref=1#mulai',
+    });
+
+    // camelCase diprioritaskan saat kedua bentuk dikirim.
+    const priority = await request(app)
+      .post('/api/submissions')
+      .send({
+        ...VALID_SUBMISSION_PAYLOAD,
+        githubUrl: 'https://github.com/utama/repo',
+        github_url: 'bukan-link',
+        deployment_url: 'bukan-link',
+        deploymentUrl: 'https://utama.example.com',
+      });
+    expect(priority.status).toBe(201);
+    expect(priority.body.data).toMatchObject({
+      githubUrl: 'https://github.com/utama/repo',
+      deploymentUrl: 'https://utama.example.com',
+    });
+
+    const invalidPriority = await request(app)
+      .post('/api/submissions')
+      .send({
+        ...VALID_SUBMISSION_PAYLOAD,
+        githubUrl: 'https://gitlab.com/salah/repo',
+        github_url: 'https://github.com/benar/repo',
+      });
+    expect(invalidPriority.status).toBe(422);
+    expect(invalidPriority.body.fieldErrors.githubUrl).toBeTruthy();
+
+    // Hanya alias snake_case yang invalid juga dilaporkan dengan key camelCase.
+    const badSnake = await request(app)
+      .post('/api/submissions')
+      .send({ ...VALID_SUBMISSION_PAYLOAD, githubUrl: undefined, github_url: 'https://gitlab.com/x/y' });
+    expect(badSnake.status).toBe(422);
+    expect(badSnake.body.fieldErrors.githubUrl).toBeTruthy();
   });
 });
 
@@ -139,25 +266,27 @@ describe('penilaian 5 kriteria: POST/PUT /api/penilaian/:submissionId', () => {
   it('admin dapat menyimpan (POST) dan mengubah (PUT) penilaian; publik langsung melihat detailnya', async () => {
     const { app, db } = await createTestContext();
     const { cookie } = await loginAdmin(app);
+    insertSubmission(db, { id: 'sub-1' });
 
     const created = await request(app)
-      .post('/api/penilaian/demo-5')
+      .post('/api/penilaian/sub-1')
       .set('Cookie', cookie)
       .send(VALID_SCORE_PAYLOAD);
     expect(created.status).toBe(200);
     expect(created.body.data).toMatchObject({
-      submissionId: 'demo-5',
+      submissionId: 'sub-1',
       scores: VALID_SCORE_PAYLOAD.scores,
       note: VALID_SCORE_PAYLOAD.note,
-      isDefault: false,
     });
+    expect(Object.keys(created.body.data).sort()).toEqual(PUBLIC_SCORE_KEYS);
+    expect(created.body.data.isDefault).toBeUndefined();
     expect(Number.isNaN(new Date(created.body.data.updatedAt).getTime())).toBe(false);
 
-    const scoredBy = db.prepare('SELECT scored_by FROM scores WHERE submission_id = ?').get('demo-5');
+    const scoredBy = db.prepare('SELECT scored_by FROM scores WHERE submission_id = ?').get('sub-1');
     expect(scoredBy.scored_by).toBe(1);
 
     const updated = await request(app)
-      .put('/api/penilaian/demo-5')
+      .put('/api/penilaian/sub-1')
       .set('Cookie', cookie)
       .send({ scores: { ...VALID_SCORE_PAYLOAD.scores, uiux: 99 }, note: 'Diperbarui.' });
     expect(updated.status).toBe(200);
@@ -165,18 +294,19 @@ describe('penilaian 5 kriteria: POST/PUT /api/penilaian/:submissionId', () => {
     expect(updated.body.data.note).toBe('Diperbarui.');
 
     // Publik dapat membaca skor terbaru tanpa login.
-    const publicScore = await request(app).get('/api/submissions/demo-5/penilaian');
+    const publicScore = await request(app).get('/api/submissions/sub-1/penilaian');
     expect(publicScore.status).toBe(200);
     expect(publicScore.body.data.scores.uiux).toBe(99);
 
     // Tidak membuat duplikat baris skor.
-    const count = db.prepare('SELECT COUNT(*) AS total FROM scores WHERE submission_id = ?').get('demo-5').total;
+    const count = db.prepare('SELECT COUNT(*) AS total FROM scores WHERE submission_id = ?').get('sub-1').total;
     expect(count).toBe(1);
   });
 
   it('memvalidasi ketat seluruh payload penilaian di backend', async () => {
     const { app, db } = await createTestContext();
     const { cookie } = await loginAdmin(app);
+    insertSubmission(db, { id: 'sub-1' });
 
     const cases = [
       [{ scores: { liveDemo: 80 }, note: '' }, ['technical', 'functionality', 'presentation', 'uiux']],
@@ -192,7 +322,7 @@ describe('penilaian 5 kriteria: POST/PUT /api/penilaian/:submissionId', () => {
     ];
 
     for (const [body, expectedKeys] of cases) {
-      const res = await request(app).put('/api/penilaian/demo-5').set('Cookie', cookie).send(body);
+      const res = await request(app).put('/api/penilaian/sub-1').set('Cookie', cookie).send(body);
       expect(res.status, JSON.stringify(body)).toBe(422);
       expect(res.body.error).toBeTruthy();
       for (const key of expectedKeys) {
@@ -201,7 +331,7 @@ describe('penilaian 5 kriteria: POST/PUT /api/penilaian/:submissionId', () => {
     }
 
     // Tidak ada penilaian yang tersimpan dari payload invalid.
-    expect(db.prepare('SELECT COUNT(*) AS total FROM scores WHERE submission_id = ?').get('demo-5').total).toBe(0);
+    expect(db.prepare('SELECT COUNT(*) AS total FROM scores WHERE submission_id = ?').get('sub-1').total).toBe(0);
 
     const missingSubmission = await request(app)
       .post('/api/penilaian/tidak-ada')
@@ -217,14 +347,15 @@ describe('penilaian 5 kriteria: POST/PUT /api/penilaian/:submissionId', () => {
   });
 
   it('membersihkan catatan juri dari HTML/script (XSS) dan karakter kontrol', async () => {
-    const { app, repo } = await createTestContext();
+    const { app, db, repo } = await createTestContext();
     const { cookie } = await loginAdmin(app);
+    insertSubmission(db, { id: 'sub-1' });
 
     const payload = {
       scores: VALID_SCORE_PAYLOAD.scores,
       note: '  <script>alert("xss")</script>Kerja <b>bagus</b>!\n\n\n<i>Pertahankan</i> <img src=x onerror=alert(1)>\u0000  ',
     };
-    const res = await request(app).put('/api/penilaian/demo-5').set('Cookie', cookie).send(payload);
+    const res = await request(app).put('/api/penilaian/sub-1').set('Cookie', cookie).send(payload);
     expect(res.status).toBe(200);
     expect(res.body.data.note).not.toMatch(/[<>]/);
     expect(res.body.data.note).not.toContain('script');
@@ -233,13 +364,13 @@ describe('penilaian 5 kriteria: POST/PUT /api/penilaian/:submissionId', () => {
     expect(res.body.data.note).toContain('Pertahankan');
 
     // Tersimpan bersih di database juga.
-    const stored = repo.getPublicScore('demo-5');
+    const stored = repo.getPublicScore('sub-1');
     expect(stored.note).toBe(res.body.data.note);
     expect(stored.note).not.toMatch(/[<>]/);
 
     const encodedPayload = `<img src=x onerror="alert(1)">Halo & selamat <script>alert(2)</script>`;
     const res2 = await request(app)
-      .put('/api/penilaian/demo-5')
+      .put('/api/penilaian/sub-1')
       .set('Cookie', cookie)
       .send({ ...VALID_SCORE_PAYLOAD, note: encodedPayload });
     expect(res2.status).toBe(200);
@@ -248,8 +379,8 @@ describe('penilaian 5 kriteria: POST/PUT /api/penilaian/:submissionId', () => {
   });
 });
 
-describe('operasi admin: karya, demo, reset', () => {
-  it('admin dapat menambah, mengedit, menghapus karya peserta; penilaian ikut terhapus', async () => {
+describe('operasi admin: karya, penilaian, operasi massal', () => {
+  it('admin dapat menambah, mengedit, menghapus karya beserta tautannya; penilaian ikut terhapus', async () => {
     const { app, db } = await createTestContext();
     const { cookie } = await loginAdmin(app);
 
@@ -260,19 +391,56 @@ describe('operasi admin: karya, demo, reset', () => {
     expect(created.status).toBe(201);
     const id = created.body.data.id;
     expect(id).toMatch(/^sub-/);
-    expect(created.body.data).toMatchObject({ isDemo: false, isHidden: false });
+    expect(Object.keys(created.body.data).sort()).toEqual(ADMIN_SUBMISSION_KEYS);
+    expect(created.body.data).toMatchObject({
+      githubUrl: 'https://github.com/tim-uji/repo-uji',
+      deploymentUrl: 'https://tim-uji.vercel.app',
+      updatedAt: null,
+    });
+    expect(created.body.data.isDemo).toBeUndefined();
+    expect(created.body.data.isHidden).toBeUndefined();
 
+    // Kirim alias snake_case tanpa githubUrl (karena camelCase selalu diprioritaskan).
+    const payloadWithoutGithub = { ...VALID_SUBMISSION_PAYLOAD };
+    delete payloadWithoutGithub.githubUrl;
     const updated = await request(app)
       .put(`/api/admin/submissions/${id}`)
       .set('Cookie', cookie)
-      .send({ ...VALID_SUBMISSION_PAYLOAD, institution: 'SMK Negeri 1 Cilegon' });
+      .send({
+        ...payloadWithoutGithub,
+        institution: 'SMK Negeri 1 Cilegon',
+        github_url: 'https://github.com/tim-baru/aplikasi-baru.git',
+        deploymentUrl: 'https://tim-baru.vercel.app/demo',
+      });
     expect(updated.status).toBe(200);
-    expect(updated.body.data.institution).toBe('SMK Negeri 1 Cilegon');
-    expect(updated.body.data.createdAt).toBe(created.body.data.createdAt);
+    expect(Object.keys(updated.body.data).sort()).toEqual(ADMIN_SUBMISSION_KEYS);
+    expect(updated.body.data).toMatchObject({
+      institution: 'SMK Negeri 1 Cilegon',
+      githubUrl: 'https://github.com/tim-baru/aplikasi-baru',
+      deploymentUrl: 'https://tim-baru.vercel.app/demo',
+      createdAt: created.body.data.createdAt,
+    });
     expect(updated.body.data.updatedAt).toBeTruthy();
+
+    const invalidUpdate = await request(app)
+      .put(`/api/admin/submissions/${id}`)
+      .set('Cookie', cookie)
+      .send({ ...VALID_SUBMISSION_PAYLOAD, githubUrl: 'https://gitlab.com/tim/repo' });
+    expect(invalidUpdate.status).toBe(422);
+    expect(invalidUpdate.body.fieldErrors.githubUrl).toBeTruthy();
+    expect((await request(app).get(`/api/submissions/${id}`)).body.data.githubUrl).toBe(
+      'https://github.com/tim-baru/aplikasi-baru',
+    );
 
     const scored = await request(app).post(`/api/penilaian/${id}`).set('Cookie', cookie).send(VALID_SCORE_PAYLOAD);
     expect(scored.status).toBe(200);
+
+    const adminList = await request(app).get('/api/admin/submissions').set('Cookie', cookie);
+    expect(adminList.status).toBe(200);
+    expect(adminList.body.data.find((item) => item.id === id)).toMatchObject({
+      githubUrl: 'https://github.com/tim-baru/aplikasi-baru',
+      deploymentUrl: 'https://tim-baru.vercel.app/demo',
+    });
 
     const removed = await request(app).delete(`/api/admin/submissions/${id}`).set('Cookie', cookie);
     expect(removed.status).toBe(200);
@@ -281,6 +449,11 @@ describe('operasi admin: karya, demo, reset', () => {
 
     const missing = await request(app).delete(`/api/admin/submissions/${id}`).set('Cookie', cookie);
     expect(missing.status).toBe(404);
+    const missingUpdate = await request(app)
+      .put(`/api/admin/submissions/${id}`)
+      .set('Cookie', cookie)
+      .send(VALID_SUBMISSION_PAYLOAD);
+    expect(missingUpdate.status).toBe(404);
 
     const invalidCreate = await request(app)
       .post('/api/admin/submissions')
@@ -288,56 +461,64 @@ describe('operasi admin: karya, demo, reset', () => {
       .send({ ...VALID_SUBMISSION_PAYLOAD, youtubeUrl: 'https://vimeo.com/123' });
     expect(invalidCreate.status).toBe(422);
     expect(invalidCreate.body.fieldErrors.youtubeUrl).toBeTruthy();
+
+    const invalidDeployment = await request(app)
+      .post('/api/admin/submissions')
+      .set('Cookie', cookie)
+      .send({ ...VALID_SUBMISSION_PAYLOAD, deploymentUrl: 'http://localhost:3000' });
+    expect(invalidDeployment.status).toBe(422);
+    expect(invalidDeployment.body.fieldErrors.deploymentUrl).toBeTruthy();
   });
 
-  it('karya contoh tidak dapat diedit/dihapus permanen, tetapi dapat disembunyikan & ditampilkan kembali', async () => {
-    const { app, repo } = await createTestContext();
+  it('data lama tanpa tautan tetap tampil di publik & admin, lalu dapat dilengkapi lewat edit', async () => {
+    const { app, db } = await createTestContext();
     const { cookie } = await loginAdmin(app);
+    insertSubmission(db, { id: 'sub-lama', githubUrl: null, deploymentUrl: null });
 
-    const edit = await request(app).put('/api/admin/submissions/demo-1').set('Cookie', cookie).send(VALID_SUBMISSION_PAYLOAD);
-    expect(edit.status).toBe(400);
-    const del = await request(app).delete('/api/admin/submissions/demo-1').set('Cookie', cookie);
-    expect(del.status).toBe(400);
-
-    const hide = await request(app).post('/api/admin/submissions/demo-2/hide').set('Cookie', cookie);
-    expect(hide.status).toBe(200);
-    expect(hide.body.data).toEqual({ id: 'demo-2', hidden: true });
-    expect(repo.getPublicSubmission('demo-2')).toBeNull();
+    const publicDetail = await request(app).get('/api/submissions/sub-lama');
+    expect(publicDetail.status).toBe(200);
+    expect(publicDetail.body.data).toMatchObject({ githubUrl: null, deploymentUrl: null });
 
     const adminList = await request(app).get('/api/admin/submissions').set('Cookie', cookie);
-    expect(adminList.status).toBe(200);
-    expect(adminList.body.data.find((item) => item.id === 'demo-2')).toMatchObject({ isDemo: true, isHidden: true });
+    expect(adminList.body.data[0]).toMatchObject({ id: 'sub-lama', githubUrl: null, deploymentUrl: null });
 
-    const restore = await request(app).post('/api/admin/submissions/demo-2/restore').set('Cookie', cookie);
-    expect(restore.status).toBe(200);
-    expect(restore.body.data).toEqual({ id: 'demo-2', hidden: false });
-    expect(repo.getPublicSubmission('demo-2')).toBeTruthy();
+    // Edit tanpa tautan ditolak karena tautan wajib diisi untuk kiriman/edit.
+    const rejected = await request(app)
+      .put('/api/admin/submissions/sub-lama')
+      .set('Cookie', cookie)
+      .send({ members: ['Tim Lama'], institution: 'SMAN 1 Cilegon', youtubeUrl: 'https://youtu.be/WhWc3b3KhnY' });
+    expect(rejected.status).toBe(422);
+    expect(rejected.body.fieldErrors.githubUrl).toBeTruthy();
+    expect(rejected.body.fieldErrors.deploymentUrl).toBeTruthy();
 
-    await request(app).post('/api/admin/submissions/demo-3/hide').set('Cookie', cookie);
-    await request(app).post('/api/admin/submissions/demo-4/hide').set('Cookie', cookie);
-    const restoreAll = await request(app).post('/api/admin/demo/restore-all').set('Cookie', cookie);
-    expect(restoreAll.status).toBe(200);
-    expect(restoreAll.body.data).toEqual({ restored: 2 });
-    expect(repo.listPublicSubmissions()).toHaveLength(6);
-
-    const hideParticipant = await request(app).post('/api/admin/submissions/demo-5/restore').set('Cookie', cookie);
-    expect(hideParticipant.status).toBe(200);
+    const completed = await request(app)
+      .put('/api/admin/submissions/sub-lama')
+      .set('Cookie', cookie)
+      .send({ ...VALID_SUBMISSION_PAYLOAD, members: ['Tim Lama'] });
+    expect(completed.status).toBe(200);
+    expect(completed.body.data).toMatchObject({
+      id: 'sub-lama',
+      githubUrl: 'https://github.com/tim-uji/repo-uji',
+      deploymentUrl: 'https://tim-uji.vercel.app',
+    });
   });
 
   it('daftar admin (submissions, scores, users) memuat data internal tanpa hash password', async () => {
-    const { app } = await createTestContext();
+    const { app, db } = await createTestContext();
     const { cookie } = await loginAdmin(app);
+    insertSubmission(db, { id: 'sub-1' });
 
+    const emptyScores = await request(app).get('/api/admin/scores').set('Cookie', cookie);
+    expect(emptyScores.status).toBe(200);
+    expect(emptyScores.body.data).toEqual([]);
+
+    await request(app).post('/api/penilaian/sub-1').set('Cookie', cookie).send(VALID_SCORE_PAYLOAD);
     const scores = await request(app).get('/api/admin/scores').set('Cookie', cookie);
     expect(scores.status).toBe(200);
-    expect(scores.body.data).toHaveLength(4);
-    expect(scores.body.data.every((record) => record.isDefault === true)).toBe(true);
-
-    await request(app).post('/api/penilaian/demo-1').set('Cookie', cookie).send(VALID_SCORE_PAYLOAD);
-    const after = await request(app).get('/api/admin/scores').set('Cookie', cookie);
-    const demo1 = after.body.data.find((record) => record.submissionId === 'demo-1');
-    expect(demo1.isDefault).toBe(false);
-    expect(demo1.scores.liveDemo).toBe(90);
+    expect(scores.body.data).toHaveLength(1);
+    expect(Object.keys(scores.body.data[0]).sort()).toEqual(PUBLIC_SCORE_KEYS);
+    expect(scores.body.data[0].isDefault).toBeUndefined();
+    expect(scores.body.data[0].scores.liveDemo).toBe(90);
 
     const users = await request(app).get('/api/admin/users').set('Cookie', cookie);
     expect(users.status).toBe(200);
@@ -346,8 +527,8 @@ describe('operasi admin: karya, demo, reset', () => {
     expect(JSON.stringify(users.body)).not.toContain('$2b$');
   });
 
-  it('hapus semua karya peserta mempertahankan karya contoh, lalu reset memulihkan semuanya', async () => {
-    const { app, repo } = await createTestContext();
+  it('DELETE /api/admin/participants menghapus seluruh karya & penilaian tanpa menyentuh akun admin', async () => {
+    const { app, db, repo } = await createTestContext();
     const { cookie } = await loginAdmin(app);
 
     const p1 = await request(app).post('/api/admin/submissions').set('Cookie', cookie).send(VALID_SUBMISSION_PAYLOAD);
@@ -357,50 +538,39 @@ describe('operasi admin: karya, demo, reset', () => {
     });
     await request(app).post(`/api/penilaian/${p1.body.data.id}`).set('Cookie', cookie).send(VALID_SCORE_PAYLOAD);
     await request(app).post(`/api/penilaian/${p2.body.data.id}`).set('Cookie', cookie).send(VALID_SCORE_PAYLOAD);
-    await request(app).post('/api/penilaian/demo-6').set('Cookie', cookie).send(VALID_SCORE_PAYLOAD);
-    await request(app).post('/api/admin/submissions/demo-1/hide').set('Cookie', cookie);
-    await request(app).post('/api/penilaian/demo-2').set('Cookie', cookie).send({
-      scores: { liveDemo: 60, technical: 60, functionality: 60, presentation: 60, uiux: 60 },
-      note: 'Diubah admin.',
-    });
 
-    // 1) Hapus karya peserta saja.
     const cleared = await request(app).delete('/api/admin/participants').set('Cookie', cookie);
     expect(cleared.status).toBe(200);
     expect(cleared.body.data).toEqual({ removed: 2, removedScores: 2 });
-    expect(repo.listAdminSubmissions().every((item) => item.isDemo)).toBe(true);
-    expect(repo.getPublicScore('demo-6')).toBeTruthy(); // penilaian contoh tetap
-    expect(repo.getPublicScore('demo-2').note).toBe('Diubah admin.');
-    expect(repo.getPublicSubmission('demo-1')).toBeNull(); // masih tersembunyi
+    expect(repo.listAdminSubmissions()).toEqual([]);
+    expect(repo.listAdminScores()).toEqual([]);
+    expect(repo.listPublicSubmissions()).toEqual([]);
+    expect(repo.listPublicScores()).toEqual([]);
+    expect(db.prepare('SELECT COUNT(*) AS total FROM users').get().total).toBe(1);
 
-    // 2) Reset seluruh data.
-    const reset = await request(app).post('/api/admin/reset').set('Cookie', cookie);
-    expect(reset.status).toBe(200);
-    // override demo-2 & demo-6 = 2 skor non-default yang dihapus
-    expect(reset.body.data).toEqual({ removedSubmissions: 0, restoredDemos: 1, removedScores: 2 });
-
-    expect(repo.listPublicSubmissions()).toHaveLength(6);
-    expect(repo.getPublicScore('demo-1')).toMatchObject({
-      note: expect.stringContaining('Demo agen AI'),
-      scores: { liveDemo: 92, technical: 88, functionality: 90, presentation: 87, uiux: 89 },
-    });
-    expect(repo.getPublicScore('demo-2').note).toContain('Fitur utama lengkap');
-    expect(repo.getPublicScore('demo-6')).toBeNull();
-    expect(repo.listAdminScores().every((record) => record.isDefault)).toBe(true);
+    const again = await request(app).delete('/api/admin/participants').set('Cookie', cookie);
+    expect(again.status).toBe(200);
+    expect(again.body.data).toEqual({ removed: 0, removedScores: 0 });
   });
 
-  it('reset juga menghapus karya peserta yang tersisa dan melaporkan jumlahnya', async () => {
-    const { app, repo } = await createTestContext();
+  it('endpoint demo lama (hide/restore/restore-all/reset) sudah tidak tersedia', async () => {
+    const { app, db } = await createTestContext();
     const { cookie } = await loginAdmin(app);
+    insertSubmission(db, { id: 'sub-1' });
 
-    const p1 = await request(app).post('/api/admin/submissions').set('Cookie', cookie).send(VALID_SUBMISSION_PAYLOAD);
-    await request(app).post(`/api/penilaian/${p1.body.data.id}`).set('Cookie', cookie).send(VALID_SCORE_PAYLOAD);
-    await request(app).post('/api/penilaian/demo-1').set('Cookie', cookie).send(VALID_SCORE_PAYLOAD);
+    const legacyRequests = [
+      ['post', '/api/admin/submissions/sub-1/hide'],
+      ['post', '/api/admin/submissions/sub-1/restore'],
+      ['post', '/api/admin/demo/restore-all'],
+      ['post', '/api/admin/reset'],
+    ];
+    for (const [method, path] of legacyRequests) {
+      const res = await request(app)[method](path).set('Cookie', cookie).send({});
+      expect(res.status, path).toBe(404);
+    }
 
-    const reset = await request(app).post('/api/admin/reset').set('Cookie', cookie);
-    expect(reset.status).toBe(200);
-    expect(reset.body.data).toEqual({ removedSubmissions: 1, restoredDemos: 0, removedScores: 2 });
-    expect(repo.listAdminSubmissions()).toHaveLength(6);
-    expect(repo.getPublicScore('demo-1').scores.liveDemo).toBe(92);
+    // Data tidak berubah oleh percobaan endpoint lama.
+    expect(db.prepare('SELECT COUNT(*) AS total FROM submissions').get().total).toBe(1);
+    expect((await request(app).get('/api/submissions/sub-1')).status).toBe(200);
   });
 });

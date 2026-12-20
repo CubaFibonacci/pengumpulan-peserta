@@ -11,6 +11,8 @@ import {
   Clock,
   FileVideo2,
   Gauge,
+  GitBranch,
+  Globe,
   Hourglass,
   Inbox,
   PenLine,
@@ -65,6 +67,53 @@ function ScoreRankBadge({ rank }) {
     <span className="adm-score-rank" title={`Peringkat #${rank} sementara`}>
       #{rank}
     </span>
+  );
+}
+
+/**
+ * Tautan repository GitHub & deployment untuk baris tabel penilaian.
+ * Karya lama tanpa tautan menampilkan tanda "-".
+ */
+function ScoreWorkLinks({ item }) {
+  const lead = item.members[0];
+
+  if (!item.githubUrl && !item.deploymentUrl) {
+    return (
+      <span className="adm-link-empty" title="Belum ada tautan yang diisi">
+        -
+      </span>
+    );
+  }
+
+  return (
+    <div className="adm-links">
+      {item.githubUrl && (
+        <a
+          href={item.githubUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="adm-link-pill"
+          title={item.githubUrl}
+          aria-label={`Buka repository GitHub karya ${lead} (tab baru)`}
+        >
+          <GitBranch size={13} strokeWidth={2.3} aria-hidden="true" />
+          <span>Repo</span>
+        </a>
+      )}
+      {item.deploymentUrl && (
+        <a
+          href={item.deploymentUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="adm-link-pill"
+          title={item.deploymentUrl}
+          aria-label={`Buka demo live karya ${lead} (tab baru)`}
+        >
+          <Globe size={13} strokeWidth={2.3} aria-hidden="true" />
+          <span>Live</span>
+        </a>
+      )}
+    </div>
   );
 }
 
@@ -257,8 +306,8 @@ export function AdminScoring({
                 type="search"
                 value={query}
                 onChange={handleQueryChange}
-                placeholder="Cari nama, institusi, atau catatan juri..."
-                aria-label="Cari karya yang akan dinilai berdasarkan nama, institusi, atau catatan juri"
+                placeholder="Cari nama, institusi, ID video, atau tautan..."
+                aria-label="Cari karya yang akan dinilai berdasarkan nama, institusi, ID video, atau tautan"
                 autoComplete="off"
                 enterKeyHint="search"
               />
@@ -376,6 +425,7 @@ export function AdminScoring({
                     <th scope="col">Nama Anggota</th>
                     <th scope="col">Asal Sekolah / Instansi</th>
                     <th scope="col">Link YouTube</th>
+                    <th scope="col">Tautan Karya</th>
                     <th scope="col">Status Penilaian</th>
                     <th scope="col">Total Skor</th>
                     <th scope="col" className="adm-score-th-action">
@@ -414,14 +464,6 @@ export function AdminScoring({
                                     ? `${otherMembers.length} anggota lain`
                                     : 'Karya individu'}
                                 </span>
-                                {item.isDemo && (
-                                  <>
-                                    <span className="adm-dot" aria-hidden="true">
-                                      ·
-                                    </span>
-                                    <span className="adm-badge is-demo">Contoh</span>
-                                  </>
-                                )}
                               </p>
                             </div>
                           </div>
@@ -443,6 +485,9 @@ export function AdminScoring({
                             <span>YouTube</span>
                             <ArrowUpRight size={13} strokeWidth={2.5} aria-hidden="true" />
                           </a>
+                        </td>
+                        <td>
+                          <ScoreWorkLinks item={item} />
                         </td>
                         <td>
                           <ScoreStatusBadge status={item.status} />
@@ -517,7 +562,6 @@ export function AdminScoring({
                           <span className="adm-work-lead" title={lead}>
                             {lead}
                           </span>
-                          {item.isDemo && <span className="adm-badge is-demo">Contoh</span>}
                         </p>
                         <p className="adm-card-line">
                           <Building2 size={12} strokeWidth={2.2} aria-hidden="true" />
@@ -580,6 +624,30 @@ export function AdminScoring({
                         <span>YouTube</span>
                         <ArrowUpRight size={13} strokeWidth={2.5} aria-hidden="true" />
                       </a>
+                      {item.githubUrl && (
+                        <a
+                          href={item.githubUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="adm-btn adm-btn-secondary adm-btn-sm"
+                          aria-label={`Buka repository GitHub karya ${lead} (tab baru)`}
+                        >
+                          <GitBranch size={14} strokeWidth={2.2} aria-hidden="true" />
+                          <span>Repo</span>
+                        </a>
+                      )}
+                      {item.deploymentUrl && (
+                        <a
+                          href={item.deploymentUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="adm-btn adm-btn-secondary adm-btn-sm"
+                          aria-label={`Buka demo live karya ${lead} (tab baru)`}
+                        >
+                          <Globe size={14} strokeWidth={2.2} aria-hidden="true" />
+                          <span>Live</span>
+                        </a>
+                      )}
                       <button
                         type="button"
                         className={`adm-btn adm-btn-sm adm-score-action-btn ${

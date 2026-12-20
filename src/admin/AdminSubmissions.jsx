@@ -7,8 +7,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
-  Eye,
-  EyeOff,
+  GitBranch,
+  Globe,
   Inbox,
   LibraryBig,
   Pencil,
@@ -26,33 +26,11 @@ import { VideoModal } from '../components/VideoModal';
 import { YouTubeThumbnail } from '../components/YouTubeThumbnail';
 import { getWibDateStamp, submissionsToCsv } from '../utils/csv';
 import { downloadTextFile } from '../utils/download';
-import { formatDateId, formatTimeId, padTwo } from '../utils/format';
+import { formatDateId, formatTimeId } from '../utils/format';
 import { getPageNumbers } from '../utils/pagination';
-import {
-  filterSubmissions,
-  getSourceCounts,
-  SORT_OPTIONS,
-  sortSubmissions,
-  SOURCE_TABS,
-} from './submissionFilters';
+import { filterSubmissions, SORT_OPTIONS, sortSubmissions } from './submissionFilters';
 
 const PAGE_SIZE = 8;
-
-function SubmissionBadges({ item }) {
-  return (
-    <span className="adm-badges">
-      <span className={`adm-badge ${item.isDemo ? 'is-demo' : 'is-participant'}`}>
-        {item.isDemo ? 'Contoh' : 'Peserta'}
-      </span>
-      {item.isHidden && (
-        <span className="adm-badge is-hidden">
-          <EyeOff size={11} strokeWidth={2.5} aria-hidden="true" />
-          Tersembunyi
-        </span>
-      )}
-    </span>
-  );
-}
 
 function WorkThumb({ item, onPlay }) {
   return (
@@ -96,8 +74,56 @@ function WorkMeta({ item }) {
 }
 
 /**
- * Halaman manajemen karya: filter sumber, pencarian, pengurutan, pagination,
- * ekspor CSV, serta aksi putar/edit/hapus/sembunyikan/tampilkan.
+ * Tautan karya (repository GitHub & deployment) untuk sel tabel admin.
+ * Karya lama tanpa tautan menampilkan tanda "-".
+ */
+function WorkLinks({ item, compact = false }) {
+  const lead = item.members[0];
+  const hasLinks = Boolean(item.githubUrl || item.deploymentUrl);
+
+  if (!hasLinks) {
+    return (
+      <span className="adm-link-empty" title="Belum ada tautan yang diisi">
+        -
+      </span>
+    );
+  }
+
+  return (
+    <div className={compact ? 'adm-card-links' : 'adm-links'}>
+      {item.githubUrl && (
+        <a
+          href={item.githubUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={`adm-link-pill ${compact ? 'is-wide' : ''}`}
+          aria-label={`Buka repository GitHub karya ${lead} (tab baru)`}
+          title={item.githubUrl}
+        >
+          <GitBranch size={13} strokeWidth={2.3} aria-hidden="true" />
+          <span>{compact ? 'Repository' : 'Repo'}</span>
+        </a>
+      )}
+      {item.deploymentUrl && (
+        <a
+          href={item.deploymentUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={`adm-link-pill ${compact ? 'is-wide' : ''}`}
+          aria-label={`Buka demo live karya ${lead} (tab baru)`}
+          title={item.deploymentUrl}
+        >
+          <Globe size={13} strokeWidth={2.3} aria-hidden="true" />
+          <span>{compact ? 'Live Demo' : 'Live'}</span>
+        </a>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Halaman manajemen karya: pencarian, pengurutan, pagination, ekspor CSV,
+ * serta aksi putar/edit/hapus.
  */
 export function AdminSubmissions({
   submissions,
@@ -107,17 +133,13 @@ export function AdminSubmissions({
   onAdd,
   onEdit,
   onDelete,
-  onHideDemo,
-  onRestoreDemo,
   onNotify,
 }) {
   const [query, setQuery] = useState('');
-  const [source, setSource] = useState('all');
   const [sortBy, setSortBy] = useState('newest');
   const [page, setPage] = useState(1);
   const [activeVideo, setActiveVideo] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
-  const [pending, setPending] = useState(null);
 
   const searchInputRef = useRef(null);
   const managerRef = useRef(null);
@@ -125,11 +147,7 @@ export function AdminSubmissions({
   const openVideo = useCallback((item) => setActiveVideo(item), []);
   const closeVideo = useCallback(() => setActiveVideo(null), []);
 
-  const counts = useMemo(() => getSourceCounts(submissions), [submissions]);
-  const filtered = useMemo(
-    () => filterSubmissions(submissions, { query, source }),
-    [submissions, query, source],
-  );
+  const filtered = useMemo(() => filterSubmissions(submissions, { query }), [submissions, query]);
   const sorted = useMemo(() => sortSubmissions(filtered, sortBy), [filtered, sortBy]);
 
   const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
@@ -141,15 +159,10 @@ export function AdminSubmissions({
   );
   const pageNumbers = useMemo(() => getPageNumbers(safePage, totalPages), [safePage, totalPages]);
 
-  const hasActiveFilters = query.trim() !== '' || source !== 'all' || sortBy !== 'newest';
+  const hasActiveFilters = query.trim() !== '' || sortBy !== 'newest';
 
   const handleQueryChange = (event) => {
     setQuery(event.target.value);
-    setPage(1);
-  };
-
-  const handleSourceChange = (nextSource) => {
-    setSource(nextSource);
     setPage(1);
   };
 
@@ -166,7 +179,6 @@ export function AdminSubmissions({
 
   const resetFilters = () => {
     setQuery('');
-    setSource('all');
     setSortBy('newest');
     setPage(1);
     searchInputRef.current?.focus();
@@ -195,23 +207,6 @@ export function AdminSubmissions({
     });
   };
 
-  const runDemoToggle = async (item, action) => {
-    if (pending) return;
-    setPending({ id: item.id, action });
-
-    try {
-      if (action === 'hide') {
-        await onHideDemo(item);
-      } else {
-        await onRestoreDemo(item);
-      }
-    } catch {
-      // Pesan kesalahan sudah ditampilkan sebagai toast oleh AdminApp.
-    } finally {
-      setPending(null);
-    }
-  };
-
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
     // ConfirmDialog menutup sendiri dengan animasi setelah onConfirm selesai,
@@ -229,8 +224,8 @@ export function AdminSubmissions({
           </p>
           <h1 className="adm-page-title">Kelola karya peserta</h1>
           <p className="adm-page-sub">
-            Cari, periksa, dan rapikan karya yang tampil di galeri publik. Karya contoh dapat
-            disembunyikan sementara, sedangkan kiriman peserta bisa diedit atau dihapus permanen.
+            Cari, periksa, dan rapikan karya yang tampil di galeri publik. Setiap kiriman peserta
+            bisa diedit atau dihapus permanen dari database server.
           </p>
         </div>
 
@@ -254,24 +249,6 @@ export function AdminSubmissions({
 
       <section ref={managerRef} className="adm-card adm-manager" aria-label="Daftar karya">
         <div className="adm-manager-top">
-          <div className="adm-tabs" role="group" aria-label="Filter sumber karya">
-            {SOURCE_TABS.map((tab) => {
-              const isActive = source === tab.value;
-              return (
-                <button
-                  key={tab.value}
-                  type="button"
-                  className={`adm-tab ${isActive ? 'is-active' : ''}`}
-                  aria-pressed={isActive}
-                  onClick={() => handleSourceChange(tab.value)}
-                >
-                  <span>{tab.label}</span>
-                  <span className="adm-tab-count">{padTwo(counts[tab.value])}</span>
-                </button>
-              );
-            })}
-          </div>
-
           <div className="adm-manager-tools">
             <div className="adm-search">
               <Search size={17} strokeWidth={2.2} className="adm-search-icon" aria-hidden="true" />
@@ -281,8 +258,8 @@ export function AdminSubmissions({
                 type="search"
                 value={query}
                 onChange={handleQueryChange}
-                placeholder="Cari nama, institusi, atau ID video..."
-                aria-label="Cari karya berdasarkan nama, institusi, atau ID video"
+                placeholder="Cari nama, institusi, ID video, atau tautan..."
+                aria-label="Cari karya berdasarkan nama, institusi, ID video, atau tautan"
                 autoComplete="off"
                 enterKeyHint="search"
               />
@@ -367,25 +344,13 @@ export function AdminSubmissions({
             <span className="adm-empty-icon" aria-hidden="true">
               {query.trim() ? <SearchX size={25} strokeWidth={2} /> : <Inbox size={25} strokeWidth={2} />}
             </span>
-            <h2>
-              {query.trim()
-                ? 'Karya tidak ditemukan'
-                : source === 'hidden'
-                  ? 'Tidak ada karya yang disembunyikan'
-                  : source === 'participants'
-                    ? 'Belum ada karya peserta'
-                    : 'Belum ada karya di galeri'}
-            </h2>
+            <h2>{query.trim() ? 'Karya tidak ditemukan' : 'Belum ada karya di galeri'}</h2>
             <p>
               {query.trim()
-                ? `Tidak ada karya yang cocok dengan “${query.trim()}” pada filter ini. Coba kata kunci lain atau reset filter.`
-                : source === 'hidden'
-                  ? 'Semua karya contoh sedang tampil di galeri publik. Sembunyikan salah satu bila ingin menyembunyikannya dari publik.'
-                  : source === 'participants'
-                    ? 'Karya yang dikirim lewat formulir publik akan muncul di sini. Anda juga bisa menambahkannya secara manual.'
-                    : 'Tambahkan karya pertama untuk mulai mengisi galeri publik PADECO 2026.'}
+                ? `Tidak ada karya yang cocok dengan “${query.trim()}”. Coba kata kunci lain atau reset filter.`
+                : 'Karya yang dikirim lewat formulir publik akan muncul di sini. Anda juga bisa menambahkannya secara manual.'}
             </p>
-            {hasActiveFilters ? (
+            {query.trim() ? (
               <button type="button" className="adm-btn adm-btn-primary adm-btn-sm" onClick={resetFilters}>
                 <RotateCcw size={14} strokeWidth={2.4} aria-hidden="true" />
                 <span>Reset filter</span>
@@ -403,14 +368,14 @@ export function AdminSubmissions({
             <div className="adm-table-wrap">
               <table className="adm-table">
                 <caption className="sr-only">
-                  Daftar karya PADECO 2026 beserta institusi, tanggal unggah, sumber, dan aksi
+                  Daftar karya PADECO 2026 beserta institusi, tanggal unggah, tautan, dan aksi
                 </caption>
                 <thead>
                   <tr>
                     <th scope="col">Karya</th>
                     <th scope="col">Asal Instansi</th>
                     <th scope="col">Tanggal Unggah</th>
-                    <th scope="col">Sumber</th>
+                    <th scope="col">Tautan</th>
                     <th scope="col" className="adm-th-actions">
                       Aksi
                     </th>
@@ -418,11 +383,10 @@ export function AdminSubmissions({
                 </thead>
                 <tbody>
                   {pageItems.map((item) => {
-                    const isPending = pending?.id === item.id;
                     const lead = item.members[0];
 
                     return (
-                      <tr key={item.id} className={`adm-row ${item.isHidden ? 'is-hidden-row' : ''}`}>
+                      <tr key={item.id} className="adm-row">
                         <td>
                           <div className="adm-work">
                             <WorkThumb item={item} onPlay={openVideo} />
@@ -441,7 +405,7 @@ export function AdminSubmissions({
                           <span className="adm-date-time">{formatTimeId(item.createdAt)}</span>
                         </td>
                         <td>
-                          <SubmissionBadges item={item} />
+                          <WorkLinks item={item} />
                         </td>
                         <td>
                           <div className="adm-actions">
@@ -454,63 +418,24 @@ export function AdminSubmissions({
                             >
                               <Play size={14} fill="currentColor" strokeWidth={0} aria-hidden="true" />
                             </button>
-
-                            {!item.isDemo && (
-                              <>
-                                <button
-                                  type="button"
-                                  className="adm-icon-btn"
-                                  onClick={() => onEdit(item)}
-                                  title="Edit karya"
-                                  aria-label={`Edit karya ${lead}`}
-                                >
-                                  <Pencil size={15} strokeWidth={2.1} aria-hidden="true" />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="adm-icon-btn is-danger"
-                                  onClick={() => setDeleteTarget(item)}
-                                  title="Hapus karya"
-                                  aria-label={`Hapus karya ${lead}`}
-                                >
-                                  <Trash2 size={15} strokeWidth={2.1} aria-hidden="true" />
-                                </button>
-                              </>
-                            )}
-
-                            {item.isDemo && !item.isHidden && (
-                              <button
-                                type="button"
-                                className="adm-icon-btn"
-                                onClick={() => runDemoToggle(item, 'hide')}
-                                disabled={isPending}
-                                title="Sembunyikan dari galeri publik"
-                                aria-label={`Sembunyikan karya contoh ${lead}`}
-                              >
-                                {isPending && pending?.action === 'hide' ? (
-                                  <span className="adm-spinner adm-spinner-sm" aria-hidden="true" />
-                                ) : (
-                                  <EyeOff size={15} strokeWidth={2.1} aria-hidden="true" />
-                                )}
-                              </button>
-                            )}
-
-                            {item.isDemo && item.isHidden && (
-                              <button
-                                type="button"
-                                className="adm-icon-btn is-restore"
-                                onClick={() => runDemoToggle(item, 'restore')}
-                                disabled={isPending}
-                                title="Tampilkan kembali di galeri publik"
-                                aria-label={`Tampilkan kembali karya contoh ${lead}`}
-                              >
-                                {isPending && pending?.action === 'restore' ? (
-                                  <span className="adm-spinner adm-spinner-sm" aria-hidden="true" />
-                                ) : (
-                                  <Eye size={15} strokeWidth={2.1} aria-hidden="true" />
-                                )}
-                              </button>
-                            )}
+                            <button
+                              type="button"
+                              className="adm-icon-btn"
+                              onClick={() => onEdit(item)}
+                              title="Edit karya"
+                              aria-label={`Edit karya ${lead}`}
+                            >
+                              <Pencil size={15} strokeWidth={2.1} aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              className="adm-icon-btn is-danger"
+                              onClick={() => setDeleteTarget(item)}
+                              title="Hapus karya"
+                              aria-label={`Hapus karya ${lead}`}
+                            >
+                              <Trash2 size={15} strokeWidth={2.1} aria-hidden="true" />
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -523,11 +448,10 @@ export function AdminSubmissions({
             {/* Tampilan kartu (layar sempit) */}
             <ul className="adm-cards">
               {pageItems.map((item) => {
-                const isPending = pending?.id === item.id;
                 const lead = item.members[0];
 
                 return (
-                  <li key={item.id} className={`adm-card-item ${item.isHidden ? 'is-hidden-row' : ''}`}>
+                  <li key={item.id} className="adm-card-item">
                     <div className="adm-card-top">
                       <WorkThumb item={item} onPlay={openVideo} />
                       <div className="adm-card-info">
@@ -544,8 +468,8 @@ export function AdminSubmissions({
                             {formatDateId(item.createdAt)} · {formatTimeId(item.createdAt)}
                           </span>
                         </p>
-                        <div className="adm-card-badges">
-                          <SubmissionBadges item={item} />
+                        <div className="adm-card-link-row">
+                          <WorkLinks item={item} compact />
                         </div>
                       </div>
                     </div>
@@ -559,59 +483,22 @@ export function AdminSubmissions({
                         <Play size={13} fill="currentColor" strokeWidth={0} aria-hidden="true" />
                         <span>Tonton</span>
                       </button>
-
-                      {!item.isDemo && (
-                        <>
-                          <button
-                            type="button"
-                            className="adm-btn adm-btn-secondary adm-btn-sm"
-                            onClick={() => onEdit(item)}
-                          >
-                            <Pencil size={13} strokeWidth={2.2} aria-hidden="true" />
-                            <span>Edit</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="adm-btn adm-btn-danger-outline adm-btn-sm"
-                            onClick={() => setDeleteTarget(item)}
-                          >
-                            <Trash2 size={13} strokeWidth={2.2} aria-hidden="true" />
-                            <span>Hapus</span>
-                          </button>
-                        </>
-                      )}
-
-                      {item.isDemo && !item.isHidden && (
-                        <button
-                          type="button"
-                          className="adm-btn adm-btn-secondary adm-btn-sm"
-                          onClick={() => runDemoToggle(item, 'hide')}
-                          disabled={isPending}
-                        >
-                          {isPending && pending?.action === 'hide' ? (
-                            <span className="adm-spinner adm-spinner-sm" aria-hidden="true" />
-                          ) : (
-                            <EyeOff size={13} strokeWidth={2.2} aria-hidden="true" />
-                          )}
-                          <span>Sembunyikan</span>
-                        </button>
-                      )}
-
-                      {item.isDemo && item.isHidden && (
-                        <button
-                          type="button"
-                          className="adm-btn adm-btn-primary adm-btn-sm"
-                          onClick={() => runDemoToggle(item, 'restore')}
-                          disabled={isPending}
-                        >
-                          {isPending && pending?.action === 'restore' ? (
-                            <span className="adm-spinner adm-spinner-sm" aria-hidden="true" />
-                          ) : (
-                            <Eye size={13} strokeWidth={2.2} aria-hidden="true" />
-                          )}
-                          <span>Tampilkan</span>
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        className="adm-btn adm-btn-secondary adm-btn-sm"
+                        onClick={() => onEdit(item)}
+                      >
+                        <Pencil size={13} strokeWidth={2.2} aria-hidden="true" />
+                        <span>Edit</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="adm-btn adm-btn-danger-outline adm-btn-sm"
+                        onClick={() => setDeleteTarget(item)}
+                      >
+                        <Trash2 size={13} strokeWidth={2.2} aria-hidden="true" />
+                        <span>Hapus</span>
+                      </button>
                     </div>
                     <span className="sr-only">Karya oleh {lead}</span>
                   </li>
@@ -677,8 +564,8 @@ export function AdminSubmissions({
           description={
             <>
               Karya <strong>{deleteTarget.members[0]}</strong> dari{' '}
-              <strong>{deleteTarget.institution}</strong> akan dihapus dari galeri publik di
-              browser ini.
+              <strong>{deleteTarget.institution}</strong> akan dihapus dari galeri publik dan
+              database server.
             </>
           }
           detail={`${deleteTarget.members.length} nama · ${deleteTarget.youtubeUrl}`}

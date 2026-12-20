@@ -209,6 +209,7 @@
   border-radius: 999px;
   background-color: #fff;
   color: var(--color-navy-900);
+  text-decoration: none;
   transition:
     background-color 0.2s ease,
     border-color 0.2s ease,
@@ -232,17 +233,6 @@
   background-color: #b42318;
   border-color: #b42318;
   color: #fff;
-}
-
-.adm-icon-btn.is-restore {
-  background-color: var(--color-navy-900);
-  border-color: var(--color-navy-900);
-  color: var(--color-cream);
-}
-
-.adm-icon-btn.is-restore:hover:not(:disabled) {
-  background-color: var(--color-navy-700);
-  border-color: var(--color-navy-700);
 }
 
 .adm-link-btn {
@@ -536,13 +526,6 @@
   line-height: 1.55;
 }
 
-.adm-badges {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.3rem;
-}
-
 .adm-badge {
   display: inline-flex;
   align-items: center;
@@ -556,21 +539,9 @@
   white-space: nowrap;
 }
 
-.adm-badge.is-demo {
-  border-color: rgba(10, 29, 75, 0.1);
-  background-color: var(--color-cream);
-  color: var(--color-navy-800);
-}
-
 .adm-badge.is-participant {
   background-color: var(--color-navy-900);
   color: var(--color-cream);
-}
-
-.adm-badge.is-hidden {
-  border-color: rgba(180, 35, 24, 0.2);
-  background-color: #fef3f2;
-  color: #b42318;
 }
 
 .adm-loading {

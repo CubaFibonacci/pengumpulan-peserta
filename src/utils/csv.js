@@ -48,10 +48,10 @@ export const SUBMISSION_CSV_HEADERS = [
   'Asal Sekolah / Instansi',
   'ID Video YouTube',
   'Link YouTube',
+  'Link Repository GitHub',
+  'Link Deployment / Demo Live',
   'Tanggal Unggah (ISO)',
   'Tanggal Unggah (WIB)',
-  'Sumber',
-  'Status',
 ];
 
 /**
@@ -70,10 +70,10 @@ export function submissionsToCsv(submissions) {
     item.institution ?? '',
     item.youtubeId ?? '',
     item.youtubeUrl ?? '',
+    item.githubUrl ?? '',
+    item.deploymentUrl ?? '',
     item.createdAt ?? '',
     formatDateTimeId(item.createdAt),
-    item.isDemo ? 'Contoh' : 'Peserta',
-    item.isHidden ? 'Tersembunyi' : 'Tampil',
   ]);
 
   return `\uFEFF${toCsv(SUBMISSION_CSV_HEADERS, rows)}`;

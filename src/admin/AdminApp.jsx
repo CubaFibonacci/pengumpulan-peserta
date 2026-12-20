@@ -179,18 +179,13 @@ function AdminDashboard({ user, notify, onLogout, onSessionInvalid }) {
   const {
     submissions,
     scoresById,
-    hasScoreOverrides,
     isLoading,
     loadError,
     refresh,
     addSubmission,
     editSubmission,
     removeSubmission,
-    hideDemo,
-    restoreDemo,
-    restoreAllDemos,
     clearParticipants,
-    resetAll,
     saveScore,
   } = useAdminSubmissions({ onAuthError: onSessionInvalid });
 
@@ -235,7 +230,7 @@ function AdminDashboard({ user, notify, onLogout, onSessionInvalid }) {
   }, []);
 
   const openEditEditor = useCallback((submission) => {
-    if (!submission || submission.isDemo) return;
+    if (!submission) return;
     setEditor({ mode: 'edit', submission });
   }, []);
 
@@ -329,153 +324,32 @@ function AdminDashboard({ user, notify, onLogout, onSessionInvalid }) {
     [removeSubmission, notify],
   );
 
-  const handleHideDemo = useCallback(
-    async (submission) => {
-      const lead = submission.members[0];
-
-      try {
-        await hideDemo(submission.id);
-        notify({
-          title: 'Karya contoh disembunyikan',
-          message: `${lead} tidak lagi tampil di galeri publik.`,
-          actionLabel: 'Tampilkan lagi',
-          onAction: () => {
-            restoreDemo(submission.id)
-              .then(() => {
-                notify({
-                  title: 'Karya contoh ditampilkan kembali',
-                  message: `${lead} kembali muncul di galeri publik.`,
-                });
-              })
-              .catch((error) => {
-                if (isAuthError(error)) return;
-                notify({
-                  variant: 'error',
-                  title: 'Gagal menampilkan karya contoh',
-                  message: getErrorMessage(error, 'Coba beberapa saat lagi.'),
-                });
-              });
-          },
-        });
-      } catch (error) {
-        if (isAuthError(error)) throw error;
-        notify({
-          variant: 'error',
-          title: 'Gagal menyembunyikan karya contoh',
-          message: getErrorMessage(error, 'Coba beberapa saat lagi.'),
-        });
-        throw error;
-      }
-    },
-    [hideDemo, restoreDemo, notify],
-  );
-
-  const handleRestoreDemo = useCallback(
-    async (submission) => {
-      try {
-        await restoreDemo(submission.id);
-        notify({
-          title: 'Karya contoh ditampilkan kembali',
-          message: `${submission.members[0]} kembali muncul di galeri publik.`,
-        });
-      } catch (error) {
-        if (isAuthError(error)) throw error;
-        notify({
-          variant: 'error',
-          title: 'Gagal menampilkan karya contoh',
-          message: getErrorMessage(error, 'Coba beberapa saat lagi.'),
-        });
-        throw error;
-      }
-    },
-    [restoreDemo, notify],
-  );
-
-  const handleRestoreAllDemos = useCallback(async () => {
-    try {
-      const result = await restoreAllDemos();
-      notify({
-        title: 'Karya contoh dipulihkan',
-        message:
-          result.restored > 0
-            ? `${result.restored} karya contoh kembali tampil di galeri publik.`
-            : 'Semua karya contoh sudah tampil di galeri publik.',
-      });
-      return result;
-    } catch (error) {
-      if (isAuthError(error)) throw error;
-      notify({
-        variant: 'error',
-        title: 'Gagal memulihkan karya contoh',
-        message: getErrorMessage(error, 'Coba beberapa saat lagi.'),
-      });
-      throw error;
-    }
-  }, [restoreAllDemos, notify]);
-
   const handleClearParticipants = useCallback(async () => {
     try {
       const result = await clearParticipants();
       const scoreNote =
         result.removedScores > 0
-          ? ` ${result.removedScores} penilaian karya peserta juga ikut dihapus.`
+          ? ` ${result.removedScores} penilaian karya juga ikut dihapus.`
           : '';
 
       notify({
-        title: 'Karya peserta dihapus',
+        title: 'Semua karya dihapus',
         message:
           result.removed > 0
-            ? `${result.removed} karya peserta telah dihapus dari database server.${scoreNote}`
-            : 'Tidak ada karya peserta yang perlu dihapus.',
+            ? `${result.removed} karya telah dihapus dari database server.${scoreNote}`
+            : 'Tidak ada karya yang perlu dihapus.',
       });
       return result;
     } catch (error) {
       if (isAuthError(error)) throw error;
       notify({
         variant: 'error',
-        title: 'Gagal menghapus karya peserta',
+        title: 'Gagal menghapus karya',
         message: getErrorMessage(error, 'Coba beberapa saat lagi.'),
       });
       throw error;
     }
   }, [clearParticipants, notify]);
-
-  const handleResetAll = useCallback(async () => {
-    try {
-      const result = await resetAll();
-      const parts = [];
-      if (result.removedSubmissions > 0) {
-        parts.push(`${result.removedSubmissions} karya peserta dihapus`);
-      }
-      if (result.removedScores > 0) {
-        parts.push(`${result.removedScores} perubahan penilaian direset`);
-      }
-      if (result.restoredDemos > 0) {
-        parts.push(`${result.restoredDemos} karya contoh ditampilkan kembali`);
-      }
-
-      const message =
-        parts.length === 0
-          ? 'Data server sudah berada di kondisi awal.'
-          : parts.length === 1
-            ? `${parts[0]}.`
-            : `${parts.slice(0, -1).join(', ')} dan ${parts[parts.length - 1]}.`;
-
-      notify({
-        title: 'Data server berhasil direset',
-        message,
-      });
-      return result;
-    } catch (error) {
-      if (isAuthError(error)) throw error;
-      notify({
-        variant: 'error',
-        title: 'Gagal mereset data server',
-        message: getErrorMessage(error, 'Coba beberapa saat lagi.'),
-      });
-      throw error;
-    }
-  }, [resetAll, notify]);
 
   return (
     <div className="adm-shell">
@@ -575,8 +449,6 @@ function AdminDashboard({ user, notify, onLogout, onSessionInvalid }) {
               onAdd={openAddEditor}
               onEdit={openEditEditor}
               onDelete={handleDeleteSubmission}
-              onHideDemo={handleHideDemo}
-              onRestoreDemo={handleRestoreDemo}
               onNotify={notify}
             />
           )}
@@ -596,11 +468,8 @@ function AdminDashboard({ user, notify, onLogout, onSessionInvalid }) {
             <AdminSettings
               submissions={submissions}
               scoresById={scoresById}
-              hasScoreOverrides={hasScoreOverrides}
               user={user}
-              onRestoreAllDemos={handleRestoreAllDemos}
               onClearParticipants={handleClearParticipants}
-              onResetAll={handleResetAll}
               onNotify={notify}
             />
           )}

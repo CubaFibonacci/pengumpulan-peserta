@@ -1,4 +1,13 @@
-import { ArrowUpRight, Building2, CalendarDays, Eye, Play, Star } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Building2,
+  CalendarDays,
+  Eye,
+  GitBranch,
+  Globe,
+  Play,
+  Star,
+} from 'lucide-react';
 import { YouTubeIcon } from './BrandIcons';
 import { YouTubeThumbnail } from './YouTubeThumbnail';
 import { formatDateId, isWithinLastDay } from '../utils/format';
@@ -25,17 +34,12 @@ export function SubmissionCard({
   onOpen,
   highlighted = false,
 }) {
-  const { members, institution, youtubeId, youtubeUrl, createdAt, isDemo } = submission;
+  const { members, institution, youtubeId, youtubeUrl, githubUrl, deploymentUrl, createdAt } =
+    submission;
   const [primaryName, ...otherNames] = members;
-  const isNew = !isDemo && isWithinLastDay(createdAt);
+  const isNew = isWithinLastDay(createdAt);
   const namesLabel = members.join(', ');
   const summary = score ? calculateScoreSummary(score.scores) : null;
-
-  const badge = isDemo
-    ? { className: 'is-demo', label: 'Contoh' }
-    : isNew
-      ? { className: 'is-new', label: 'Baru' }
-      : null;
 
   return (
     <article
@@ -54,10 +58,10 @@ export function SubmissionCard({
           <YouTubeThumbnail key={youtubeId} videoId={youtubeId} className="card-thumb" />
           <span className="card-shade" aria-hidden="true" />
 
-          {badge && (
-            <span className={`card-badge ${badge.className}`}>
-              {badge.className === 'is-new' && <span className="card-badge-dot" aria-hidden="true" />}
-              {badge.label}
+          {isNew && (
+            <span className="card-badge is-new">
+              <span className="card-badge-dot" aria-hidden="true" />
+              Baru
             </span>
           )}
 
@@ -120,6 +124,37 @@ export function SubmissionCard({
             </span>
             <span className="min-w-0 break-words">{institution}</span>
           </p>
+
+          {(githubUrl || deploymentUrl) && (
+            <div className="card-links" aria-label="Tautan karya">
+              {githubUrl && (
+                <a
+                  href={githubUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="card-link"
+                  aria-label={`Buka repository GitHub karya ${namesLabel} (tab baru)`}
+                >
+                  <GitBranch size={13} strokeWidth={2.3} aria-hidden="true" />
+                  <span>Repository</span>
+                  <ArrowUpRight size={12} strokeWidth={2.5} aria-hidden="true" />
+                </a>
+              )}
+              {deploymentUrl && (
+                <a
+                  href={deploymentUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="card-link"
+                  aria-label={`Buka demo live karya ${namesLabel} (tab baru)`}
+                >
+                  <Globe size={13} strokeWidth={2.3} aria-hidden="true" />
+                  <span>Live Demo</span>
+                  <ArrowUpRight size={12} strokeWidth={2.5} aria-hidden="true" />
+                </a>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="card-footer">

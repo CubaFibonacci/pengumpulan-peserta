@@ -77,18 +77,19 @@ describe('submissionsToCsv', () => {
       institution: 'SMAN 1 Cilegon',
       youtubeId: 'WhWc3b3KhnY',
       youtubeUrl: 'https://www.youtube.com/watch?v=WhWc3b3KhnY',
+      githubUrl: 'https://github.com/tim-nusantara/padeco',
+      deploymentUrl: 'https://nusantara.vercel.app',
       createdAt: '2026-12-19T19:42:00+07:00',
-      isDemo: false,
     },
     {
-      id: 'demo-1',
+      id: 'sub-2',
       members: ['Aisyah'],
       institution: 'MAN 2 Serang',
       youtubeId: 'UXqq0ZvbOnk',
       youtubeUrl: 'https://www.youtube.com/watch?v=UXqq0ZvbOnk',
+      githubUrl: null,
+      deploymentUrl: null,
       createdAt: '2026-12-18T10:15:00+07:00',
-      isDemo: true,
-      isHidden: true,
     },
   ];
 
@@ -98,7 +99,7 @@ describe('submissionsToCsv', () => {
     expect(csv.slice(1).split('\r\n')[0]).toBe(SUBMISSION_CSV_HEADERS.join(','));
   });
 
-  it('mengisi kolom dengan benar untuk karya peserta dan contoh', () => {
+  it('mengisi kolom dengan benar termasuk tautan repository dan deployment', () => {
     const lines = submissionsToCsv(sample).slice(1).split('\r\n');
     const participant = parseCsvLine(lines[1]);
     expect(participant).toHaveLength(SUBMISSION_CSV_HEADERS.length);
@@ -109,14 +110,16 @@ describe('submissionsToCsv', () => {
     expect(participant[4]).toBe('3');
     expect(participant[5]).toBe('SMAN 1 Cilegon');
     expect(participant[6]).toBe('WhWc3b3KhnY');
-    expect(participant[8]).toBe('2026-12-19T19:42:00+07:00');
-    expect(participant[9]).toBe('19 Des 2026, 19.42 WIB');
-    expect(participant[10]).toBe('Peserta');
-    expect(participant[11]).toBe('Tampil');
+    expect(participant[7]).toBe('https://www.youtube.com/watch?v=WhWc3b3KhnY');
+    expect(participant[8]).toBe('https://github.com/tim-nusantara/padeco');
+    expect(participant[9]).toBe('https://nusantara.vercel.app');
+    expect(participant[10]).toBe('2026-12-19T19:42:00+07:00');
+    expect(participant[11]).toBe('19 Des 2026, 19.42 WIB');
 
-    const demo = parseCsvLine(lines[2]);
-    expect(demo[10]).toBe('Contoh');
-    expect(demo[11]).toBe('Tersembunyi');
+    const legacy = parseCsvLine(lines[2]);
+    expect(legacy).toHaveLength(SUBMISSION_CSV_HEADERS.length);
+    expect(legacy[8]).toBe('');
+    expect(legacy[9]).toBe('');
   });
 
   it('aman untuk daftar kosong', () => {
@@ -125,9 +128,12 @@ describe('submissionsToCsv', () => {
     expect(submissionsToCsv(null).slice(1).split('\r\n')).toHaveLength(1);
   });
 
-  it('memakai nama kolom "Sumber" yang sesuai', () => {
-    expect(SUBMISSION_CSV_HEADERS[10]).toBe('Sumber');
-    expect(SUBMISSION_CSV_HEADERS[11]).toBe('Status');
+  it('memakai 12 kolom dengan tautan sebelum tanggal unggah', () => {
+    expect(SUBMISSION_CSV_HEADERS).toHaveLength(12);
+    expect(SUBMISSION_CSV_HEADERS[8]).toBe('Link Repository GitHub');
+    expect(SUBMISSION_CSV_HEADERS[9]).toBe('Link Deployment / Demo Live');
+    expect(SUBMISSION_CSV_HEADERS[10]).toBe('Tanggal Unggah (ISO)');
+    expect(SUBMISSION_CSV_HEADERS[11]).toBe('Tanggal Unggah (WIB)');
   });
 });
 

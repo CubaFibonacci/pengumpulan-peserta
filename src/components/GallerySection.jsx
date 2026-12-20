@@ -78,11 +78,6 @@ export function GallerySection({
     [submissions],
   );
 
-  const hasDemoEntries = useMemo(
-    () => submissions.some((item) => item.isDemo),
-    [submissions],
-  );
-
   const visibleSubmissions = useMemo(() => {
     const filtered = normalizedQuery
       ? submissions.filter((item) =>
@@ -356,18 +351,7 @@ export function GallerySection({
             <p className="gallery-note">
               <Info size={15} strokeWidth={2.2} className="mt-0.5 shrink-0 text-navy-700" aria-hidden="true" />
               <span>
-                {hasDemoEntries ? (
-                  <>
-                    Karya bertanda <strong className="font-extrabold text-navy-900">Contoh</strong>{' '}
-                    adalah data dummy untuk pratinjau tampilan. Karya baru yang kamu kirim tersimpan
-                    di browser ini dan langsung tampil di galeri.
-                  </>
-                ) : (
-                  <>
-                    Karya baru yang kamu kirim tersimpan di browser ini dan langsung tampil di
-                    galeri.
-                  </>
-                )}
+                Karya baru yang kamu kirim tersimpan di server dan langsung tampil di galeri.
               </span>
             </p>
           </div>

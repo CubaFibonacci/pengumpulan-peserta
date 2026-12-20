@@ -30,6 +30,8 @@ create table if not exists public.submissions (
   institution text not null,
   youtube_id text not null,
   youtube_url text not null,
+  github_url text,
+  deployment_url text,
   created_at timestamptz not null default now(),
 
   constraint submissions_members_valid
@@ -39,7 +41,12 @@ create table if not exists public.submissions (
   constraint submissions_youtube_id_format
     check (youtube_id ~ '^[A-Za-z0-9_-]{11}$'),
   constraint submissions_youtube_url_format
-    check (youtube_url = 'https://www.youtube.com/watch?v=' || youtube_id)
+    check (youtube_url = 'https://www.youtube.com/watch?v=' || youtube_id),
+  -- Nullable agar kompatibel dengan karya lama; kiriman baru wajib diisi lewat API.
+  constraint submissions_github_url_format
+    check (github_url is null or github_url ~ '^https://github\.com/[A-Za-z0-9-]+/[A-Za-z0-9._-]+$'),
+  constraint submissions_deployment_url_format
+    check (deployment_url is null or deployment_url ~ '^https?://')
 );
 
 comment on table public.submissions is
@@ -68,6 +75,8 @@ create policy "Peserta dapat mengirim karya"
     and char_length(btrim(institution)) between 2 and 100
     and youtube_id ~ '^[A-Za-z0-9_-]{11}$'
     and youtube_url = 'https://www.youtube.com/watch?v=' || youtube_id
+    and (github_url is null or github_url ~ '^https://github\.com/[A-Za-z0-9-]+/[A-Za-z0-9._-]+$')
+    and (deployment_url is null or deployment_url ~ '^https?://')
   );
 
 -- Sengaja tidak ada policy UPDATE/DELETE: pengunjung anonim hanya bisa membaca
@@ -78,7 +87,7 @@ create policy "Peserta dapat mengirim karya"
 --    id dan created_at selalu diisi database sehingga tidak dapat dipalsukan.
 revoke all on table public.submissions from anon, authenticated;
 grant select on table public.submissions to anon, authenticated;
-grant insert (members, institution, youtube_id, youtube_url)
+grant insert (members, institution, youtube_id, youtube_url, github_url, deployment_url)
   on table public.submissions to anon, authenticated;
 
 -- ============================================================================
@@ -92,6 +101,8 @@ grant insert (members, institution, youtube_id, youtube_url)
 --        select id, members, institution, youtube_id, created_at
 --        from public.submissions order by created_at desc;
 --
---  • Data contoh (demo) tidak dimasukkan ke tabel ini; data demo tetap berasal
---    dari src/data/demoSubmissions.js dan diatur lewat APP_CONFIG.showDemoData.
+--  • Untuk database yang sudah terlanjur dibuat sebelum kolom tautan ada:
+--        alter table public.submissions add column if not exists github_url text;
+--        alter table public.submissions add column if not exists deployment_url text;
+--  • Tidak ada data contoh/dummy yang dimasukkan ke tabel ini.
 -- ============================================================================

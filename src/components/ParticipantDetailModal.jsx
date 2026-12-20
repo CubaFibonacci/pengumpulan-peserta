@@ -9,6 +9,8 @@ import {
   CheckCircle2,
   Clock,
   Hourglass,
+  GitBranch,
+  Globe,
   Link2,
   MessageSquareQuote,
   X,
@@ -94,8 +96,9 @@ export function ParticipantDetailModal({
     institution = '',
     youtubeId,
     youtubeUrl,
+    githubUrl = null,
+    deploymentUrl = null,
     createdAt,
-    isDemo = false,
   } = submission;
   const [primaryName, ...otherNames] = members;
   const namesLabel = members.join(', ');
@@ -192,7 +195,6 @@ export function ParticipantDetailModal({
             <p className="pdm-kicker">
               <span className="pdm-kicker-dot" aria-hidden="true" />
               Detail Karya Peserta
-              {isDemo && <span className="pdm-tag">Contoh</span>}
             </p>
             <h2 id="pdm-title" className="pdm-title">
               {primaryName}
@@ -265,6 +267,66 @@ export function ParticipantDetailModal({
             </div>
           </div>
 
+          {/* Tautan karya: repository & deployment */}
+          <section className="pdm-links" aria-labelledby="pdm-links-title">
+            <div className="pdm-section-head">
+              <div>
+                <h3 id="pdm-links-title" className="pdm-section-title">
+                  Tautan Karya
+                </h3>
+                <p className="pdm-section-sub">
+                  Repositori kode dan aplikasi live yang bisa langsung dicoba.
+                </p>
+              </div>
+            </div>
+
+            <div className="pdm-links-list">
+              <div className="pdm-link-row">
+                <span className="pdm-link-icon" aria-hidden="true">
+                  <GitBranch size={17} strokeWidth={2.2} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="pdm-link-label">Repository GitHub</p>
+                  {githubUrl ? (
+                    <a
+                      href={githubUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="pdm-link-url"
+                    >
+                      <span className="pdm-link-text">{githubUrl}</span>
+                      <ArrowUpRight size={14} strokeWidth={2.5} aria-hidden="true" />
+                    </a>
+                  ) : (
+                    <p className="pdm-link-empty">-</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="pdm-link-row">
+                <span className="pdm-link-icon" aria-hidden="true">
+                  <Globe size={17} strokeWidth={2.2} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="pdm-link-label">Deployment / Demo Live</p>
+                  {deploymentUrl ? (
+                    <a
+                      href={deploymentUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="pdm-link-url"
+                    >
+                      <span className="pdm-link-text">{deploymentUrl}</span>
+                      <ArrowUpRight size={14} strokeWidth={2.5} aria-hidden="true" />
+                    </a>
+                  ) : (
+                    <p className="pdm-link-empty">-</p>
+                  )}
+                </div>
+              </div>
+            </div>
+          </section>
+
           {hasScore ? (
             <section className="pdm-result" aria-labelledby="pdm-result-title">
               <div className="pdm-section-head">
@@ -273,7 +335,7 @@ export function ParticipantDetailModal({
                     Hasil Penilaian Juri
                   </h3>
                   <p className="pdm-section-sub">
-                    Skor lima kriteria penilaian {isDemo ? 'karya contoh ' : ''}PADECO 2026.
+                    Skor lima kriteria penilaian PADECO 2026.
                   </p>
                 </div>
                 {score.updatedAt && (

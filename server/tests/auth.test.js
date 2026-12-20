@@ -7,8 +7,10 @@ import {
   ADMIN_PASSWORD,
   ADMIN_USERNAME,
   TEST_JWT_SECRET,
+  VALID_SCORE_PAYLOAD,
   createTestConfig,
   createTestContext,
+  insertSubmission,
   loginAdmin,
 } from './helpers.js';
 import { seedDatabase } from '../db/seed.js';
@@ -36,28 +38,27 @@ describe('seed akun admin', () => {
     expect(dump).not.toContain(ADMIN_PASSWORD);
   });
 
-  it('idempoten saat dijalankan ulang dan tidak menimpa penilaian yang sudah diubah admin', async () => {
+  it('idempoten saat dijalankan ulang, hanya mengurus akun admin, dan tidak menyentuh karya/penilaian peserta', async () => {
     const { db, config, repo } = await createTestContext();
+    const fixture = insertSubmission(db, { id: 'sub-1' });
+    repo.upsertScore(fixture.id, VALID_SCORE_PAYLOAD, 1);
+
     const before = db.prepare('SELECT COUNT(*) AS total FROM users').get().total;
-
-    // Admin mengubah skor demo-1.
-    repo.upsertScore(
-      'demo-1',
-      { scores: { liveDemo: 60, technical: 60, functionality: 60, presentation: 60, uiux: 60 }, note: 'Revisi juri.' },
-      1,
-    );
-
     const again = await seedDatabase(db, config);
+
     expect(again.admin.created).toBe(false);
+    expect(again.admin.username).toBe(ADMIN_USERNAME);
+    expect(Object.keys(again)).toEqual(['admin']);
     expect(db.prepare('SELECT COUNT(*) AS total FROM users').get().total).toBe(before);
+    expect(db.prepare('SELECT COUNT(*) AS total FROM submissions').get().total).toBe(1);
+    expect(db.prepare('SELECT COUNT(*) AS total FROM scores').get().total).toBe(1);
 
-    const demo1 = repo.getPublicScore('demo-1');
-    expect(demo1.scores.liveDemo).toBe(60);
-    expect(demo1.note).toBe('Revisi juri.');
+    const score = repo.getPublicScore('sub-1');
+    expect(score.scores).toEqual(VALID_SCORE_PAYLOAD.scores);
+    expect(score.note).toBe(VALID_SCORE_PAYLOAD.note);
 
-    // Skor bawaan tetap tersimpan untuk reset.
-    const defaultRow = db.prepare('SELECT live_demo FROM score_defaults WHERE submission_id = ?').get('demo-1');
-    expect(defaultRow.live_demo).toBe(92);
+    // Tabel khusus demo dari versi lama tidak pernah dibuat ulang.
+    expect(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'score_defaults'").get()).toBeUndefined();
   });
 
   it('menolak kredensial seed yang kosong/lemah tanpa menyentuh database', async () => {

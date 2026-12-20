@@ -3,7 +3,7 @@ import { isValidSubmissionId, validateSubmissionPayload } from '../utils/validat
 
 /**
  * Router publik (tanpa login). Hanya mengembalikan data yang aman untuk publik:
- * karya yang tidak disembunyikan, tanpa kolom internal, dan skor untuk karya tampil.
+ * kolom publik karya & penilaian tanpa kolom internal admin.
  *
  * @param {{ repo: ReturnType<import('../db/repository.js').createRepository> }} deps
  */

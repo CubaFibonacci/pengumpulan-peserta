@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import request from 'supertest';
 import bcrypt from 'bcrypt';
 import { loadConfig } from '../config.js';
@@ -28,13 +29,13 @@ export function createTestConfig(overrides = {}) {
     ADMIN_USERNAME,
     ADMIN_EMAIL,
     ADMIN_PASSWORD,
-    SEED_DEMO_DATA: 'true',
     ...overrides,
   });
 }
 
 /**
- * Membuat konteks uji lengkap: database in-memory, seed admin + demo, dan app Express.
+ * Membuat konteks uji lengkap: database in-memory, seed akun admin, dan app Express.
+ * Galeri dimulai kosong (tidak ada data dummy); tes membuat fixture sendiri bila perlu.
  */
 export async function createTestContext({ configOverrides = {}, seed = true, loginRateLimitOverrides } = {}) {
   const config = createTestConfig(configOverrides);
@@ -67,6 +68,44 @@ export async function createJuriUser(db, { username = 'juri1', email = 'juri1@pa
   return { id: Number(info.lastInsertRowid), username, email, password };
 }
 
+/**
+ * Menyisipkan satu karya fixture langsung ke database (untuk tes yang butuh data awal).
+ * `githubUrl`/`deploymentUrl` boleh diisi `null` untuk mensimulasikan karya lama.
+ */
+export function insertSubmission(db, overrides = {}) {
+  const youtubeId = overrides.youtubeId ?? 'WhWc3b3KhnY';
+  const record = {
+    id: overrides.id ?? `sub-${crypto.randomUUID()}`,
+    members: overrides.members ?? ['Tim Uji Coba', 'Raka Pratama'],
+    institution: overrides.institution ?? 'SMAN 1 Cilegon',
+    youtubeId,
+    youtubeUrl: overrides.youtubeUrl ?? `https://www.youtube.com/watch?v=${youtubeId}`,
+    githubUrl: overrides.githubUrl === undefined ? 'https://github.com/tim-uji/repo-uji' : overrides.githubUrl,
+    deploymentUrl:
+      overrides.deploymentUrl === undefined ? 'https://tim-uji.vercel.app' : overrides.deploymentUrl,
+    createdAt: overrides.createdAt ?? new Date().toISOString(),
+    updatedAt: overrides.updatedAt ?? null,
+  };
+
+  db.prepare(
+    `INSERT INTO submissions
+       (id, members, institution, youtube_id, youtube_url, github_url, deployment_url, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    record.id,
+    JSON.stringify(record.members),
+    record.institution,
+    record.youtubeId,
+    record.youtubeUrl,
+    record.githubUrl,
+    record.deploymentUrl,
+    record.createdAt,
+    record.updatedAt,
+  );
+
+  return record;
+}
+
 export const VALID_SCORE_PAYLOAD = {
   scores: {
     liveDemo: 90,
@@ -82,4 +121,6 @@ export const VALID_SUBMISSION_PAYLOAD = {
   members: ['Tim Uji Coba', 'Raka Pratama'],
   institution: 'SMAN 1 Cilegon',
   youtubeUrl: 'https://youtu.be/WhWc3b3KhnY',
+  githubUrl: 'https://github.com/tim-uji/repo-uji',
+  deploymentUrl: 'https://tim-uji.vercel.app',
 };

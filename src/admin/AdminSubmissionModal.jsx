@@ -5,6 +5,8 @@ import {
   Building2,
   Check,
   CheckCircle2,
+  GitBranch,
+  Globe,
   Info,
   Pencil,
   Plus,
@@ -14,12 +16,20 @@ import {
 import { YouTubeIcon } from '../components/BrandIcons';
 import { YouTubeThumbnail } from '../components/YouTubeThumbnail';
 import { formatDateTimeId } from '../utils/format';
+import { parseDeploymentUrl, parseGithubUrl } from '../utils/links';
 import { parseMemberNames } from '../utils/members';
 import { useModalTransition } from '../hooks/useModalTransition';
 import { parseYouTubeUrl } from '../utils/youtube';
 import { useDialogFocusTrap } from './useDialogFocusTrap';
 
-const FIELD_ORDER = ['members', 'institution', 'youtubeUrl'];
+const FIELD_ORDER = ['members', 'institution', 'youtubeUrl', 'githubUrl', 'deploymentUrl'];
+const ALL_TOUCHED = {
+  members: true,
+  institution: true,
+  youtubeUrl: true,
+  githubUrl: true,
+  deploymentUrl: true,
+};
 
 function getInitialValues(mode, submission) {
   if (mode === 'edit' && submission) {
@@ -27,10 +37,18 @@ function getInitialValues(mode, submission) {
       members: submission.members.join('\n'),
       institution: submission.institution,
       youtubeUrl: submission.youtubeUrl,
+      githubUrl: submission.githubUrl ?? '',
+      deploymentUrl: submission.deploymentUrl ?? '',
     };
   }
 
-  return { members: '', institution: '', youtubeUrl: '' };
+  return {
+    members: '',
+    institution: '',
+    youtubeUrl: '',
+    githubUrl: '',
+    deploymentUrl: '',
+  };
 }
 
 /**
@@ -58,6 +76,14 @@ function getFieldError(field, values) {
     return parseYouTubeUrl(values.youtubeUrl).error;
   }
 
+  if (field === 'githubUrl') {
+    return parseGithubUrl(values.githubUrl).error;
+  }
+
+  if (field === 'deploymentUrl') {
+    return parseDeploymentUrl(values.deploymentUrl).error;
+  }
+
   return '';
 }
 
@@ -68,7 +94,13 @@ function getFieldError(field, values) {
  *   mode: 'add' | 'edit',
  *   submission?: object | null,
  *   onClose: () => void,
- *   onSave: (payload: { members: string[], institution: string, youtubeUrl: string }) => Promise<object>
+ *   onSave: (payload: {
+ *     members: string[],
+ *     institution: string,
+ *     youtubeUrl: string,
+ *     githubUrl: string,
+ *     deploymentUrl: string
+ *   }) => Promise<object>
  * }} props
  */
 export function AdminSubmissionModal({ mode, submission = null, onClose, onSave }) {
@@ -83,8 +115,16 @@ export function AdminSubmissionModal({ mode, submission = null, onClose, onSave 
   const membersRef = useRef(null);
   const institutionRef = useRef(null);
   const youtubeRef = useRef(null);
+  const githubRef = useRef(null);
+  const deploymentRef = useRef(null);
   const canCloseRef = useRef(true);
-  const fieldRefs = { members: membersRef, institution: institutionRef, youtubeUrl: youtubeRef };
+  const fieldRefs = {
+    members: membersRef,
+    institution: institutionRef,
+    youtubeUrl: youtubeRef,
+    githubUrl: githubRef,
+    deploymentUrl: deploymentRef,
+  };
   const { isClosing, requestClose } = useModalTransition(onClose);
 
   const requestDismiss = () => {
@@ -101,10 +141,14 @@ export function AdminSubmissionModal({ mode, submission = null, onClose, onSave 
 
   const members = useMemo(() => parseMemberNames(values.members), [values.members]);
   const youtube = useMemo(() => parseYouTubeUrl(values.youtubeUrl), [values.youtubeUrl]);
+  const github = useMemo(() => parseGithubUrl(values.githubUrl), [values.githubUrl]);
+  const deployment = useMemo(() => parseDeploymentUrl(values.deploymentUrl), [values.deploymentUrl]);
 
   const memberError = touched.members ? errors.members : '';
   const institutionError = touched.institution ? errors.institution : '';
   const youtubeError = touched.youtubeUrl ? errors.youtubeUrl : '';
+  const githubError = touched.githubUrl ? errors.githubUrl : '';
+  const deploymentError = touched.deploymentUrl ? errors.deploymentUrl : '';
 
   const handleChange = (field) => (event) => {
     const nextValues = { ...values, [field]: event.target.value };
@@ -131,7 +175,7 @@ export function AdminSubmissionModal({ mode, submission = null, onClose, onSave 
       if (message) nextErrors[field] = message;
     });
 
-    setTouched({ members: true, institution: true, youtubeUrl: true });
+    setTouched(ALL_TOUCHED);
     setErrors(nextErrors);
     setSaveError('');
 
@@ -149,6 +193,8 @@ export function AdminSubmissionModal({ mode, submission = null, onClose, onSave 
         members,
         institution: values.institution.replace(/\s+/g, ' ').trim(),
         youtubeUrl: youtube.canonicalUrl,
+        githubUrl: github.url,
+        deploymentUrl: deployment.url,
       });
       canCloseRef.current = true;
       requestClose();
@@ -159,7 +205,7 @@ export function AdminSubmissionModal({ mode, submission = null, onClose, onSave 
       if (error && typeof error === 'object' && error.fieldErrors) {
         const fieldErrors = error.fieldErrors;
         setErrors((previous) => ({ ...previous, ...fieldErrors }));
-        setTouched({ members: true, institution: true, youtubeUrl: true });
+        setTouched(ALL_TOUCHED);
         const firstInvalid = FIELD_ORDER.find((field) => fieldErrors[field]);
         if (firstInvalid) fieldRefs[firstInvalid].current?.focus();
       } else {
@@ -201,7 +247,7 @@ export function AdminSubmissionModal({ mode, submission = null, onClose, onSave 
                 <p className="adm-modal-sub">
                   {isEdit
                     ? 'Perbarui data karya lalu simpan perubahan.'
-                    : 'Isi tiga kolom berikut untuk menambahkan karya ke galeri publik.'}
+                    : 'Isi lima kolom berikut untuk menambahkan karya ke galeri publik.'}
                 </p>
               </div>
             </div>
@@ -382,12 +428,106 @@ export function AdminSubmissionModal({ mode, submission = null, onClose, onSave 
               </p>
             </div>
 
+            {/* 4. Link Repository GitHub */}
+            <div className="adm-field">
+              <label htmlFor="adm-edit-github" className="adm-label">
+                Link Repository GitHub <span className="adm-required" aria-hidden="true">*</span>
+              </label>
+              <div className="adm-input-wrap">
+                <GitBranch size={17} strokeWidth={2.1} className="adm-input-icon" aria-hidden="true" />
+                <input
+                  id="adm-edit-github"
+                  ref={githubRef}
+                  name="githubUrl"
+                  type="url"
+                  inputMode="url"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck="false"
+                  maxLength={500}
+                  value={values.githubUrl}
+                  onChange={handleChange('githubUrl')}
+                  onBlur={handleBlur('githubUrl')}
+                  readOnly={isSaving}
+                  required
+                  placeholder="https://github.com/username/repo"
+                  className={`adm-input has-icon has-trailing ${githubError ? 'has-error' : ''}`}
+                  aria-invalid={Boolean(githubError)}
+                  aria-describedby={`adm-edit-github-help${
+                    githubError ? ' adm-edit-github-error' : ''
+                  }`}
+                />
+                {github.valid && (
+                  <span className="adm-input-check" aria-hidden="true">
+                    <Check size={13} strokeWidth={3} />
+                  </span>
+                )}
+              </div>
+              {githubError && (
+                <p id="adm-edit-github-error" className="adm-error" role="alert">
+                  <AlertCircle size={14} strokeWidth={2.4} aria-hidden="true" />
+                  <span>{githubError}</span>
+                </p>
+              )}
+              <p id="adm-edit-github-help" className="adm-helper">
+                Tempel tautan repositori kode karya di GitHub (format
+                https://github.com/username/repo). Pastikan repositori dapat diakses publik.
+              </p>
+            </div>
+
+            {/* 5. Link Deployment / Demo Live */}
+            <div className="adm-field">
+              <label htmlFor="adm-edit-deployment" className="adm-label">
+                Link Deployment / Demo Live <span className="adm-required" aria-hidden="true">*</span>
+              </label>
+              <div className="adm-input-wrap">
+                <Globe size={17} strokeWidth={2.1} className="adm-input-icon" aria-hidden="true" />
+                <input
+                  id="adm-edit-deployment"
+                  ref={deploymentRef}
+                  name="deploymentUrl"
+                  type="url"
+                  inputMode="url"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck="false"
+                  maxLength={500}
+                  value={values.deploymentUrl}
+                  onChange={handleChange('deploymentUrl')}
+                  onBlur={handleBlur('deploymentUrl')}
+                  readOnly={isSaving}
+                  required
+                  placeholder="https://nama-aplikasi.vercel.app"
+                  className={`adm-input has-icon has-trailing ${deploymentError ? 'has-error' : ''}`}
+                  aria-invalid={Boolean(deploymentError)}
+                  aria-describedby={`adm-edit-deployment-help${
+                    deploymentError ? ' adm-edit-deployment-error' : ''
+                  }`}
+                />
+                {deployment.valid && (
+                  <span className="adm-input-check" aria-hidden="true">
+                    <Check size={13} strokeWidth={3} />
+                  </span>
+                )}
+              </div>
+              {deploymentError && (
+                <p id="adm-edit-deployment-error" className="adm-error" role="alert">
+                  <AlertCircle size={14} strokeWidth={2.4} aria-hidden="true" />
+                  <span>{deploymentError}</span>
+                </p>
+              )}
+              <p id="adm-edit-deployment-help" className="adm-helper">
+                Tempel tautan aplikasi yang sudah di-deploy dan bisa langsung dicoba juri (mis.
+                Vercel, Netlify, Railway, atau hosting lain). Bukan alamat localhost.
+              </p>
+            </div>
+
             {isEdit && submission && (
               <p className="adm-form-note">
                 <Info size={15} strokeWidth={2.2} className="mt-0.5 shrink-0 text-navy-700" aria-hidden="true" />
                 <span>
-                  Perubahan langsung diterapkan di galeri publik browser ini. Waktu unggah karya
-                  tetap {formatDateTimeId(submission.createdAt)}.
+                  Perubahan langsung diterapkan di galeri publik server. Waktu unggah karya tetap{' '}
+                  {formatDateTimeId(submission.createdAt)}.
                 </span>
               </p>
             )}

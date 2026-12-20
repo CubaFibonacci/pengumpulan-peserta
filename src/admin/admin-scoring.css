@@ -121,20 +121,20 @@
 }
 
 .adm-score-table th:nth-child(1) {
-  width: 27.5%;
+  width: 24.5%;
   padding-left: 1.6rem;
 }
 
 .adm-score-table th:nth-child(2) {
-  width: 13.5%;
-}
-
-.adm-score-table th:nth-child(3) {
   width: 13%;
 }
 
+.adm-score-table th:nth-child(3) {
+  width: 10.5%;
+}
+
 .adm-score-table th:nth-child(4) {
-  width: 14.5%;
+  width: 14%;
 }
 
 .adm-score-table th:nth-child(5) {
@@ -142,6 +142,10 @@
 }
 
 .adm-score-table th:nth-child(6) {
+  width: 10.5%;
+}
+
+.adm-score-table th:nth-child(7) {
   padding-right: 1.6rem;
 }
 
@@ -159,7 +163,7 @@
   padding-left: 1.6rem;
 }
 
-.adm-score-table td:nth-child(6) {
+.adm-score-table td:nth-child(7) {
   padding-right: 1.6rem;
 }
 
@@ -375,7 +379,7 @@
 }
 
 .adm-score-card-actions .adm-btn {
-  flex: 1 1 8rem;
+  flex: 1 1 6.5rem;
 }
 
 .adm-score-card-actions .adm-score-action-btn {
@@ -439,6 +443,13 @@
   line-height: 1.45;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.adm-score-work-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.3rem;
 }
 
 .adm-score-work-link {

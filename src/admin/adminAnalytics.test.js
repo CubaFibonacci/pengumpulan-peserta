@@ -33,21 +33,6 @@ const SAMPLE = [
     institution: '  MAN 2   Serang ',
     createdAt: '2026-12-17T10:00:00+07:00',
   },
-  {
-    id: 'demo-1',
-    members: ['Tim Contoh'],
-    institution: 'SMKN 1 Cilegon',
-    createdAt: '2026-12-19T19:00:00+07:00',
-    isDemo: true,
-  },
-  {
-    id: 'demo-2',
-    members: ['Tim Tersembunyi'],
-    institution: 'SMK Tersembunyi',
-    createdAt: '2026-12-20T08:00:00+07:00',
-    isDemo: true,
-    isHidden: true,
-  },
 ];
 
 describe('getWibDateKey', () => {
@@ -76,21 +61,20 @@ describe('formatLongDateWib', () => {
 });
 
 describe('computeAdminStats', () => {
-  it('mengabaikan karya contoh yang disembunyikan', () => {
+  it('menghitung statistik seluruh karya', () => {
     const stats = computeAdminStats(SAMPLE);
-    expect(stats.totalWorks).toBe(5);
-    expect(stats.participantWorks).toBe(4);
-    expect(stats.demoActive).toBe(1);
-    expect(stats.hiddenDemos).toBe(1);
-    expect(stats.totalNames).toBe(2 + 1 + 1 + 1 + 1);
-    expect(stats.averageNames).toBeCloseTo(6 / 5);
-    // sman 1 cilegon (x2), man 2 serang (x2), smkn 1 cilegon (x1)
-    expect(stats.totalInstitutions).toBe(3);
+    expect(stats.totalWorks).toBe(4);
+    expect(stats.visible).toHaveLength(4);
+    expect(stats.totalNames).toBe(2 + 1 + 1 + 1);
+    expect(stats.averageNames).toBeCloseTo(5 / 4);
+    // sman 1 cilegon (x2), man 2 serang (x2)
+    expect(stats.totalInstitutions).toBe(2);
   });
 
   it('aman untuk input kosong', () => {
     const stats = computeAdminStats(null);
     expect(stats.totalWorks).toBe(0);
+    expect(stats.totalNames).toBe(0);
     expect(stats.averageNames).toBe(0);
     expect(stats.totalInstitutions).toBe(0);
   });
@@ -105,10 +89,10 @@ describe('buildDailySeries', () => {
     expect(series.days[0].key).toBe('2026-12-14');
     expect(series.days[6].key).toBe('2026-12-20');
     expect(series.days[6].isToday).toBe(true);
-    expect(series.days.map((day) => day.count)).toEqual([0, 0, 0, 1, 0, 2, 2]);
+    expect(series.days.map((day) => day.count)).toEqual([0, 0, 0, 1, 0, 1, 2]);
     expect(series.max).toBe(2);
-    expect(series.total).toBe(5);
-    expect(series.average).toBeCloseTo(5 / 7);
+    expect(series.total).toBe(4);
+    expect(series.average).toBeCloseTo(4 / 7);
     expect(series.rangeLabel).toBe('14–20 Des 2026');
   });
 
@@ -137,23 +121,17 @@ describe('buildInstitutionRanking', () => {
   it('menggabungkan institusi tanpa membedakan huruf & spasi', () => {
     const ranking = buildInstitutionRanking(SAMPLE, 5);
     expect(ranking.items).toEqual([
-      { name: 'MAN 2 Serang', count: 2, share: 40 },
-      { name: 'SMAN 1 Cilegon', count: 2, share: 40 },
-      { name: 'SMKN 1 Cilegon', count: 1, share: 20 },
+      { name: 'MAN 2 Serang', count: 2, share: 50 },
+      { name: 'SMAN 1 Cilegon', count: 2, share: 50 },
     ]);
-    expect(ranking.totalInstitutions).toBe(3);
+    expect(ranking.totalInstitutions).toBe(2);
     expect(ranking.othersCount).toBe(0);
   });
 
   it('membatasi jumlah item dan melaporkan sisanya', () => {
-    const ranking = buildInstitutionRanking(SAMPLE, 2);
-    expect(ranking.items).toHaveLength(2);
+    const ranking = buildInstitutionRanking(SAMPLE, 1);
+    expect(ranking.items).toHaveLength(1);
     expect(ranking.othersCount).toBe(1);
-  });
-
-  it('mengabaikan karya yang disembunyikan', () => {
-    const ranking = buildInstitutionRanking(SAMPLE, 10);
-    expect(ranking.items.some((item) => item.name.includes('Tersembunyi'))).toBe(false);
   });
 
   it('aman untuk daftar kosong', () => {
