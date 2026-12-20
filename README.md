@@ -148,7 +148,7 @@ npm run dev          # Vite dev server di http://localhost:5173 (proxy /api → 
 | `npm run dev:all` | Menjalankan `server:dev` + `dev` sekaligus via `concurrently`. |
 | `npm run seed` | Script seed terpisah: migrasi skema, buat/perbarui akun admin dari `.env`, dan isi data contoh bila `SEED_DEMO_DATA=true`. Idempoten — aman dijalankan ulang. |
 | `npm run build` | Build produksi frontend ke folder `dist/`. |
-| `npm run start` | Menjalankan server Express untuk produksi. Bila `NODE_ENV=production` (atau `SERVE_FRONTEND=true`), server juga menyajikan `dist/` dari origin yang sama. |
+| `npm run start` | Menjalankan server Express untuk produksi. Script `prestart` otomatis menjalankan seed idempoten lebih dulu (akun admin dari env dibuat/diperbarui + data contoh bila `SEED_DEMO_DATA=true`), sehingga database baru selalu punya akun admin. Bila `NODE_ENV=production` (atau `SERVE_FRONTEND=true`), server juga menyajikan `dist/` dari origin yang sama. |
 | `npm run preview` | Pratinjau hasil build Vite (`http://localhost:4173`) — hanya frontend statis, tanpa API. |
 | `npm run lint` | ESLint untuk seluruh proyek (frontend + backend). |
 | `npm test` | Semua unit/integration test Vitest (frontend + backend). |
@@ -621,9 +621,30 @@ Backend Express dan frontend hasil build (`dist/`) dapat dijalankan dari **satu 
 ### Opsi A — Satu origin (disarankan)
 
 1. Di server (VPS, Railway, Render, Fly.io, dsb.), set environment: `NODE_ENV=production`, `JWT_SECRET` acak panjang, `FRONTEND_ORIGIN=https://domain-anda`, `DATABASE_URL=file:/path/absolut/data/padeco.db` (gunakan volume persisten), `ADMIN_USERNAME`/`ADMIN_EMAIL`/`ADMIN_PASSWORD`, dan `SEED_DEMO_DATA=false` untuk produksi tanpa data contoh. Aktifkan `TRUST_PROXY=1` bila di belakang reverse proxy.
-2. Jalankan `npm ci`, `npm run build`, `npm run seed`, lalu `npm run start`. Dengan `NODE_ENV=production`, Express menyajikan `dist/` untuk `/`, `/admin`, dan rute SPA lain, serta seluruh `/api/*` dari origin yang sama — tidak ada CORS lintas origin dan cookie `SameSite=strict` langsung bekerja.
+2. Jalankan `npm ci`, `npm run build`, lalu `npm run start` (script `prestart` otomatis menjalankan seed idempoten sebelum server hidup). Dengan `NODE_ENV=production`, Express menyajikan `dist/` untuk `/`, `/admin`, dan rute SPA lain, serta seluruh `/api/*` dari origin yang sama — tidak ada CORS lintas origin dan cookie `SameSite=strict` langsung bekerja.
 3. Pastikan HTTPS aktif (TLS di reverse proxy/penyedia) agar cookie `Secure` dikirim browser.
 4. Backup berkas database SQLite secara berkala.
+
+### Deploy ke Railway (satu origin)
+
+Railway menjalankan build lalu `npm start`. Karena ada `prestart`, seed idempoten berjalan otomatis sebelum server hidup — akun admin dari variabel lingkungan selalu tersedia, termasuk pada database baru.
+
+1. Buat service dari repositori proyek ini dengan **root directory = akar proyek**. Biarkan **Build Command** `npm run build` dan **Start Command** `npm start` (jangan diganti menjadi `node server/index.js`, agar `prestart` seed ikut berjalan).
+2. Di tab **Variables**, isi:
+   - `NODE_ENV=production`
+   - `JWT_SECRET` — string acak minimal 32 karakter (jangan pakai nilai dari `.env` lokal)
+   - `FRONTEND_ORIGIN` — origin publik persis seperti di **Settings → Networking → Public Networking**, mis. `https://web-padeco-production.up.railway.app` (tanpa slash akhir). Bila memakai lebih dari satu domain/custom domain, pisahkan dengan koma.
+   - `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` — kredensial admin yang di-seed. **Password yang berlaku saat login adalah nilai `ADMIN_PASSWORD` di Railway**, bukan yang ada di `.env` lokal.
+   - `DATABASE_URL=file:/data/padeco.db`
+   - `TRUST_PROXY=1` (Railway berada di belakang reverse proxy; tanpa ini rate limit membaca IP proxy)
+   - `SEED_DEMO_DATA=false` untuk produksi tanpa 6 karya contoh (default `true`).
+   - Jangan set `PORT`; Railway mengisinya otomatis.
+3. Tambahkan **Volume** ke service dengan mount path `/data` (menu service → **Volumes** → *Add Volume*). Tanpa volume, file SQLite di container bersifat sementara: karya, penilaian, dan akun bisa hilang setiap redeploy/restart.
+4. Generate domain di **Settings → Networking → Generate Domain** (atau pakai custom domain), lalu samakan nilainya dengan `FRONTEND_ORIGIN` dan deploy ulang.
+5. Periksa **Deploy Logs**: harus ada baris `[seed] Akun admin ...` lalu `[PADECO] API server berjalan ...` dan `[PADECO] Origin frontend diizinkan: ...`.
+6. Buka `https://<domain-railway-anda>/admin` dan login memakai `ADMIN_USERNAME` (atau `ADMIN_EMAIL`) + `ADMIN_PASSWORD` yang diset di Railway — pastikan tanda hubungnya hyphen biasa `-`, bukan en dash `–` (sering berubah saat menyalin dari chat/dokumen).
+
+> Tanpa `prestart`, database baru hasil deploy hanya berisi skema kosong (tanpa akun admin) sehingga semua percobaan login dibalas 401 `"Username atau password salah."`. Bila `ADMIN_PASSWORD` di Railway diubah, redeploy/restart service agar seed memperbarui hash password di database.
 
 ### Opsi B — Frontend statis terpisah + API
 
