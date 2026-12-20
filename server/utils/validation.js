@@ -1,7 +1,12 @@
-import { parseMemberNames } from '../../src/utils/members.js';
-import { parseYouTubeUrl } from '../../src/utils/youtube.js';
-import { SCORE_NOTE_MAX_LENGTH } from '../../src/utils/scoring.js';
+import { parseMemberNames } from './members.js';
+import { parseYouTubeUrl } from './youtube.js';
 import { sanitizeIdentifier, sanitizePlainText } from './sanitize.js';
+
+/** Aturan penilaian (disamakan dengan `src/utils/scoring.js`, tidak diimpor dari `src/`). */
+export const SCORE_MIN = 0;
+export const SCORE_MAX = 100;
+export const SCORE_NOTE_MAX_LENGTH = 500;
+export const SCORE_CRITERIA_KEYS = ['liveDemo', 'technical', 'functionality', 'presentation', 'uiux'];
 
 /** Pola identifier login: username atau email yang wajar, tanpa spasi/kutip/tanda berbahaya. */
 export const IDENTIFIER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._@+-]{2,253}$/;
@@ -142,16 +147,15 @@ export function validateScorePayload(body) {
 
   const errors = {};
   const scores = {};
-  const criteriaKeys = ['liveDemo', 'technical', 'functionality', 'presentation', 'uiux'];
 
-  for (const key of criteriaKeys) {
+  for (const key of SCORE_CRITERIA_KEYS) {
     const value = rawScores ? rawScores[key] : undefined;
 
     if (value === undefined || value === null || value === '') {
       errors[key] = 'Nilai wajib diisi.';
     } else if (typeof value !== 'number' || !Number.isFinite(value)) {
       errors[key] = 'Nilai harus berupa angka 0–100.';
-    } else if (value < 0 || value > 100) {
+    } else if (value < SCORE_MIN || value > SCORE_MAX) {
       errors[key] = 'Nilai harus di antara 0 dan 100.';
     } else if (!Number.isInteger(value)) {
       errors[key] = 'Gunakan bilangan bulat 0–100.';

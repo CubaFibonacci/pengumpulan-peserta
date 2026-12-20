@@ -1,6 +1,4 @@
 import bcrypt from 'bcrypt';
-import { DEMO_SUBMISSIONS } from '../../src/data/demoSubmissions.js';
-import { DEMO_SCORES } from '../../src/data/demoScores.js';
 
 const SEED_USERNAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{2,49}$/;
 const SEED_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -45,17 +43,20 @@ export function validateSeedCredentials({ username, email, password } = {}) {
 /**
  * Seed idempoten:
  * 1. Membuat / memperbarui akun admin dari kredensial `.env` (password di-hash bcrypt).
- * 2. Bila `SEED_DEMO_DATA` aktif, memasukkan karya contoh + skor bawaannya.
+ * 2. Bila `SEED_DEMO_DATA` aktif (`true`), memasukkan karya contoh + skor bawaannya.
  *    Skor contoh yang sudah diubah admin tidak ditimpa saat seed dijalankan ulang.
+ *
+ * Data contoh (`./demoSubmissions.js`, `./demoScores.js`) berada di folder `server/db/`
+ * dan TIDAK diimpor secara statis: keduanya hanya dimuat lewat dynamic import di dalam
+ * cabang `config.demoDataEnabled`. Jadi saat `SEED_DEMO_DATA=false` file demo tidak
+ * pernah disentuh, dan seed tetap jalan di container produksi yang hanya berisi
+ * folder `server/` + `dist/` (tanpa `src/`).
  *
  * @param {import('better-sqlite3').Database} db
  * @param {ReturnType<import('../config.js').loadConfig>} config
+ * @param {{ demoSubmissions?: object[], demoScores?: object[] }} [overrides]
  */
-export async function seedDatabase(
-  db,
-  config,
-  { demoSubmissions = DEMO_SUBMISSIONS, demoScores = DEMO_SCORES } = {},
-) {
+export async function seedDatabase(db, config, overrides = {}) {
   const { valid, errors, credentials } = validateSeedCredentials(config.adminSeed);
   if (!valid) {
     throw new Error(`Kredensial admin seed belum valid:\n- ${errors.join('\n- ')}`);
@@ -115,6 +116,12 @@ export async function seedDatabase(
   let demoScoreCount = 0;
 
   if (config.demoDataEnabled) {
+    // Dynamic import: hanya dimuat saat data contoh memang diminta.
+    const demoSubmissions =
+      overrides.demoSubmissions ?? (await import('./demoSubmissions.js')).DEMO_SUBMISSIONS;
+    const demoScores =
+      overrides.demoScores ?? (await import('./demoScores.js')).DEMO_SCORES;
+
     const seedDemo = db.transaction(() => {
       const upsertSubmission = db.prepare(
         `INSERT INTO submissions

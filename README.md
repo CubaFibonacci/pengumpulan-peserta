@@ -186,7 +186,9 @@ web-padeco/
 │  │  ├─ index.js              # Buka koneksi SQLite (WAL, FK) + jalankan migrasi skema
 │  │  ├─ schema.sql            # Tabel users, submissions, scores, score_defaults + constraint
 │  │  ├─ repository.js         # Query terparameterisasi (prepared statements) + mapping aman
-│  │  └─ seed.js               # Seed idempoten: akun admin bcrypt + data contoh/skor bawaan
+│  │  ├─ seed.js               # Seed idempoten: akun admin bcrypt + data contoh (dynamic import)
+│  │  ├─ demoSubmissions.js    # Sumber 6 karya contoh; dimuat HANYA bila SEED_DEMO_DATA=true
+│  │  └─ demoScores.js         # Sumber skor bawaan demo-1..demo-4; dimuat HANYA bila demo aktif
 │  ├─ middleware/
 │  │  ├─ auth.js               # requireAuth (verifikasi JWT cookie), requireAdmin (role), set/clear cookie
 │  │  └─ security.js           # CORS allowlist + credentials, origin guard CSRF, rate limiter login
@@ -198,12 +200,15 @@ web-padeco/
 │  ├─ scripts/
 │  │  └─ seed.js               # CLI `npm run seed`
 │  ├─ utils/
+│  │  ├─ members.js            # Parser nama anggota/tim (mandiri, tanpa impor dari src/)
 │  │  ├─ sanitize.js           # Pembersih teks (buang tag HTML, karakter kontrol/zero-width)
-│  │  └─ validation.js         # Validasi payload login, karya, dan penilaian 5 kriteria
+│  │  ├─ validation.js         # Validasi payload login, karya, dan penilaian 5 kriteria + aturan skor
+│  │  └─ youtube.js            # Validasi & normalisasi URL YouTube (mandiri, tanpa impor dari src/)
 │  └─ tests/                   # Tes backend (Vitest + Supertest, DB in-memory)
 │     ├─ auth.test.js          # Login/logout/me, JWT palsu/kedaluwarsa, role juri (403), rate limit
 │     ├─ security.test.js      # CORS, CSRF origin guard, helmet, 401 endpoint sensitif, sanitasi XSS
 │     ├─ works.test.js         # CRUD karya, hide/restore demo, penilaian, reset, cascade
+│     ├─ seed.test.js          # Seed mandiri tanpa src/, SEED_DEMO_DATA=false/true, tanpa impor keluar server/
 │     └─ helpers.js            # Helper tes: DB in-memory + app Express
 ├─ src/
 │  ├─ admin/
@@ -249,9 +254,6 @@ web-padeco/
 │  │  └─ YouTubeThumbnail.jsx  # Thumbnail dengan fallback berlapis
 │  ├─ config/
 │  │  └─ app.js                # Identitas acara, tenggat, batas anggota (tanpa rahasia/penyimpanan)
-│  ├─ data/
-│  │  ├─ demoSubmissions.js    # Sumber 6 karya contoh untuk seed database (isDemo: true)
-│  │  └─ demoScores.js         # Sumber skor bawaan demo-1..demo-4 (demo-5/6 belum dinilai)
 │  ├─ hooks/
 │  │  ├─ useCountdown.js       # Hitung mundur per detik
 │  │  ├─ useModalTransition.js # Status animasi keluar (isClosing) untuk modal/dialog
@@ -266,11 +268,11 @@ web-padeco/
 │  │  ├─ csv.js                # Escape & ekspor CSV (BOM UTF-8) + test
 │  │  ├─ download.js           # Pemicu unduhan berkas teks di browser
 │  │  ├─ format.js             # Format tanggal/jam Indonesia (WIB), normalisasi, dll. + test
-│  │  ├─ members.js            # Parser nama anggota/tim + inisial avatar (+ test, dipakai server)
+│  │  ├─ members.js            # Parser nama anggota/tim + inisial avatar (frontend; server punya salinan sendiri)
 │  │  ├─ pagination.js         # Nomor halaman dengan elipsis + test
-│  │  ├─ scoring.js            # 5 kriteria, validasi & ringkasan skor, format rata-rata (+ test, dipakai server)
+│  │  ├─ scoring.js            # 5 kriteria, validasi & ringkasan skor, format rata-rata (frontend; server punya aturan sendiri)
 │  │  ├─ slug.js               # Slug & hash peserta (#peserta-...) + test
-│  │  └─ youtube.js            # Validasi & normalisasi URL YouTube + URL thumbnail (+ test, dipakai server)
+│  │  └─ youtube.js            # Validasi & normalisasi URL YouTube + URL thumbnail (frontend; server punya salinan sendiri)
 │  ├─ App.jsx                  # Komposisi halaman publik, modal detail peserta, sinkron hash, toast
 │  ├─ Root.jsx                 # Pemilih tampilan publik/admin berdasarkan URL (hash peserta tetap publik)
 │  ├─ index.css                # Token desain, gaya komponen publik & modal detail, animasi, reduced motion
@@ -348,8 +350,9 @@ Konfigurasi divalidasi saat startup (`server/config.js`); bila ada yang salah (m
 
 ## Data Contoh (Dummy)
 
-- Enam karya contoh didefinisikan di `src/data/demoSubmissions.js` dan dimasukkan ke tabel `submissions` oleh `npm run seed` (flag `is_demo = 1`) bila `SEED_DEMO_DATA=true`. Karya contoh tampil dengan badge **Contoh**.
-- **Skor bawaan** untuk sebagian karya contoh berasal dari `src/data/demoScores.js` dan di-seed ke `scores` (`is_default = 1`) sekaligus dicatat di tabel `score_defaults`: `demo-1` (446 · rata-rata 89,2), `demo-2` (425 · 85,0), `demo-3` (394 · 78,8), dan `demo-4` (437 · 87,4) **sudah dinilai**, sedangkan `demo-5` dan `demo-6` **belum dinilai**. Dengan data awal ini, ringkasan admin menampilkan 06 karya masuk, 04 sudah dinilai, 02 belum dinilai, dan rata-rata keseluruhan 85,1.
+- Enam karya contoh didefinisikan di `server/db/demoSubmissions.js` dan dimasukkan ke tabel `submissions` oleh `npm run seed` (flag `is_demo = 1`) bila `SEED_DEMO_DATA=true`. Karya contoh tampil dengan badge **Contoh**.
+- **Skor bawaan** untuk sebagian karya contoh berasal dari `server/db/demoScores.js` dan di-seed ke `scores` (`is_default = 1`) sekaligus dicatat di tabel `score_defaults`: `demo-1` (446 · rata-rata 89,2), `demo-2` (425 · 85,0), `demo-3` (394 · 78,8), dan `demo-4` (437 · 87,4) **sudah dinilai**, sedangkan `demo-5` dan `demo-6` **belum dinilai**. Dengan data awal ini, ringkasan admin menampilkan 06 karya masuk, 04 sudah dinilai, 02 belum dinilai, dan rata-rata keseluruhan 85,1.
+- **Mandiri di folder `server/`:** `server/db/seed.js` tidak mengimpor file demo secara statis. Kedua file demo hanya dimuat lewat `import()` dinamis di dalam cabang `config.demoDataEnabled` (`SEED_DEMO_DATA=true`). Saat `SEED_DEMO_DATA=false`, file demo tidak pernah dimuat sama sekali — tabel tetap dibuat dan akun admin tetap di-seed — sehingga seed & server tetap jalan di container produksi yang hanya berisi `server/` + `dist/` tanpa folder `src/`.
 - Video yang dipakai adalah film terbuka berlisensi bebas (Blender Foundation: _Spring_, _Charge_, _Cosmos Laundromat_, _Tears of Steel_, _Big Buck Bunny_) sebagai pratinjau tampilan.
 - Seed bersifat **idempoten**: menjalankan ulang `npm run seed` memperbarui akun admin dari `.env` tanpa menghapus karya peserta, dan **tidak menimpa penilaian yang sudah diubah admin** (skor awal hanya diisi untuk karya contoh yang belum punya penilaian; `score_defaults` diperbarui).
 - Untuk produksi tanpa data contoh: set `SEED_DEMO_DATA=false` sebelum seed (atau sembunyikan/tampilkan karya contoh lewat dashboard). Karya contoh hanya ada di database bila di-seed.
@@ -478,7 +481,7 @@ Penilaian (`scores`) dihubungkan ke karya lewat `submissionId` (satu karya maksi
 
 Setiap kriteria wajib berupa **bilangan bulat 0–100** (`SCORE_MIN`–`SCORE_MAX`), total maksimal `500` (`MAX_TOTAL_SCORE`), dan rata-rata ditampilkan satu angka desimal gaya Indonesia (mis. `89,2`). Payload penilaian yang tidak valid ditolak server dengan **422** dan `fieldErrors` per kriteria/catatan (frontend memetakannya ke `ScoreValidationError`); karya yang tidak ada → **404**.
 
-**Sanitasi:** nama anggota, institusi, dan catatan juri dibersihkan server-side (`server/utils/sanitize.js`): normalisasi Unicode, membuang karakter kontrol/zero-width, membuang tag HTML dan tanda kurung sudut secara berulang (termasuk input bertumpuk seperti `<scr<script>ipt>`), lalu merapikan spasi. URL YouTube divalidasi & dinormalkan dengan aturan yang sama seperti frontend (`src/utils/youtube.js`). Frontend merender teks sebagai teks React (tanpa `dangerouslySetInnerHTML`), dan server juga mengirim header CSP `script-src 'self'`.
+**Sanitasi:** nama anggota, institusi, dan catatan juri dibersihkan server-side (`server/utils/sanitize.js`): normalisasi Unicode, membuang karakter kontrol/zero-width, membuang tag HTML dan tanda kurung sudut secara berulang (termasuk input bertumpuk seperti `<scr<script>ipt>`), lalu merapikan spasi. URL YouTube divalidasi & dinormalkan dengan aturan yang sama seperti frontend (backend memakai salinan mandiri di `server/utils/youtube.js`, frontend di `src/utils/youtube.js`). Frontend merender teks sebagai teks React (tanpa `dangerouslySetInnerHTML`), dan server juga mengirim header CSP `script-src 'self'`.
 
 ### Aturan cascade & reset
 
@@ -645,6 +648,8 @@ Railway menjalankan build lalu `npm start`. Karena ada `prestart`, seed idempote
 6. Buka `https://<domain-railway-anda>/admin` dan login memakai `ADMIN_USERNAME` (atau `ADMIN_EMAIL`) + `ADMIN_PASSWORD` yang diset di Railway — pastikan tanda hubungnya hyphen biasa `-`, bukan en dash `–` (sering berubah saat menyalin dari chat/dokumen).
 
 > Tanpa `prestart`, database baru hasil deploy hanya berisi skema kosong (tanpa akun admin) sehingga semua percobaan login dibalas 401 `"Username atau password salah."`. Bila `ADMIN_PASSWORD` di Railway diubah, redeploy/restart service agar seed memperbarui hash password di database.
+
+> **Dockerfile / `.dockerignore`:** repositori ini tidak memiliki `Dockerfile` maupun `.dockerignore` (Railway memakai deteksi otomatis Railpack/Nixpacks dari root proyek). Bila Anda menambahkan Dockerfile sendiri, pastikan seluruh folder `server/` dan `dist/` ikut disalin — seed dan server tidak lagi membutuhkan folder `src/` (data contoh sudah berada di `server/db/` dan dimuat dinamis hanya saat `SEED_DEMO_DATA=true`).
 
 ### Opsi B — Frontend statis terpisah + API
 
