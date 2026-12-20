@@ -94,7 +94,20 @@ export async function listSubmissions() {
 }
 
 /**
+ * Status publik batas pengumpulan karya (`GET /api/status`).
+ * Dipakai agar tampilan formulir sinkron dengan jam server, bukan hanya jam
+ * perangkat peserta.
+ *
+ * @param {{ signal?: AbortSignal }} [options]
+ * @returns {Promise<{ isClosed: boolean, deadline: string, deadlineLabel: string, serverTime?: string } | null>}
+ */
+export async function fetchServerStatus({ signal } = {}) {
+  return unwrapData(await apiRequest('/api/status', { signal }));
+}
+
+/**
  * Mengirim karya baru dari formulir publik.
+ * Setelah batas pengumpulan, server membalas 403 (`SUBMISSION_CLOSED`).
  *
  * @param {{ members: string[] | string, institution: string, youtubeUrl: string, githubUrl: string, deploymentUrl: string }} payload
  * @returns {Promise<object>}

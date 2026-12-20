@@ -104,7 +104,7 @@ export function createApp({ config, db, loginRateLimitOverrides } = {}) {
   app.use('/api/auth', createAuthRouter({ repo, config, loginRateLimiter, requireAuth }));
   app.use('/api/penilaian', createPenilaianRouter({ repo, requireAuth, requireAdmin }));
   app.use('/api/admin', createAdminRouter({ repo, requireAuth, requireAdmin }));
-  app.use('/api', createPublicRouter({ repo }));
+  app.use('/api', createPublicRouter({ repo, config }));
 
   // Endpoint API yang tidak dikenal tetap mengembalikan JSON 404.
   app.use('/api', (req, res) => {

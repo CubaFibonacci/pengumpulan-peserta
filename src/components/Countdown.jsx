@@ -13,8 +13,8 @@ const TIME_UNITS = [
 /**
  * Kartu hitung mundur untuk Hero.
  */
-export function HeroCountdown() {
-  const timeLeft = useCountdown(APP_CONFIG.deadlineIso);
+export function HeroCountdown({ deadlineIso = APP_CONFIG.deadlineIso, deadlineLabel = APP_CONFIG.deadlineLabel }) {
+  const timeLeft = useCountdown(deadlineIso);
 
   return (
     <div className="hero-countdown">
@@ -27,7 +27,7 @@ export function HeroCountdown() {
             Batas pengumpulan
           </p>
           <p className="mt-0.5 text-[13px] font-bold leading-tight text-navy-950 sm:text-sm">
-            {APP_CONFIG.deadlineLabel}
+            {deadlineLabel}
           </p>
         </div>
       </div>
@@ -59,8 +59,8 @@ export function HeroCountdown() {
 /**
  * Status hitung mundur ringkas untuk panel navy di samping formulir.
  */
-export function InlineDeadlineStatus() {
-  const timeLeft = useCountdown(APP_CONFIG.deadlineIso);
+export function InlineDeadlineStatus({ deadlineIso = APP_CONFIG.deadlineIso }) {
+  const timeLeft = useCountdown(deadlineIso);
 
   if (timeLeft.isExpired) {
     return (

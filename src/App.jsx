@@ -8,6 +8,7 @@ import { ParticipantDetailModal } from './components/ParticipantDetailModal';
 import { SubmissionSection } from './components/SubmissionSection';
 import { Toast } from './components/Toast';
 import { useScrollReveal } from './hooks/useScrollReveal';
+import { useSubmissionStatus } from './hooks/useSubmissionStatus';
 import { useSubmissions } from './hooks/useSubmissions';
 import {
   buildParticipantHash,
@@ -27,6 +28,7 @@ function replaceLocationHash(hash) {
 export default function App() {
   const { submissions, scoresById, isLoading, loadError, stats, addSubmission, refresh } =
     useSubmissions();
+  const { isClosed, deadline, deadlineLabel } = useSubmissionStatus();
   const [toast, setToast] = useState(null);
   const [galleryFocus, setGalleryFocus] = useState({ key: 0, highlightId: null });
   const [activeParticipantId, setActiveParticipantId] = useState(null);
@@ -113,9 +115,14 @@ export default function App() {
       <Header />
 
       <main id="konten" tabIndex={-1}>
-        <Hero stats={stats} />
+        <Hero stats={stats} deadlineIso={deadline} deadlineLabel={deadlineLabel} />
         <Marquee />
-        <SubmissionSection onCreate={handleCreateSubmission} />
+        <SubmissionSection
+          onCreate={handleCreateSubmission}
+          isClosed={isClosed}
+          deadlineIso={deadline}
+          deadlineLabel={deadlineLabel}
+        />
         <GallerySection
           key={galleryFocus.key}
           submissions={submissions}

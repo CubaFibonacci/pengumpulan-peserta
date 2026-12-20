@@ -1,4 +1,4 @@
-import { CalendarDays, Info, Sparkles } from 'lucide-react';
+import { CalendarDays, Info, Lock, Sparkles } from 'lucide-react';
 import { APP_CONFIG } from '../config/app';
 import { InlineDeadlineStatus } from './Countdown';
 import { SubmissionForm } from './SubmissionForm';
@@ -22,9 +22,43 @@ const STEPS = [
 ];
 
 /**
- * Bagian formulir pengumpulan: kartu formulir + panel panduan berwarna navy.
+ * Pemberitahuan setelah batas waktu pengumpulan terlewat: formulir diganti dengan
+ * kartu rapi bertuliskan "Pengumpulan Karya Telah Ditutup" + waktu penutupan.
  */
-export function SubmissionSection({ onCreate }) {
+function SubmissionClosedNotice({ deadlineLabel }) {
+  return (
+    <div className="form-card submission-closed" role="status">
+      <span className="submission-closed-badge" aria-hidden="true">
+        <Lock size={22} strokeWidth={2.2} />
+      </span>
+      <h3 className="submission-closed-title">Pengumpulan Karya Telah Ditutup</h3>
+      <p className="submission-closed-text">
+        Masa pengumpulan karya PADECO 2026 telah berakhir pada{' '}
+        <strong>{deadlineLabel}</strong>. Terima kasih kepada seluruh peserta yang telah
+        mengirimkan karya terbaiknya.
+      </p>
+      <div className="submission-closed-meta">
+        <CalendarDays size={15} strokeWidth={2.2} aria-hidden="true" />
+        <span>Ditutup pada {deadlineLabel}</span>
+      </div>
+      <p className="submission-closed-note">
+        Karya yang sudah dikirim tetap dapat dilihat di galeri publik di bawah halaman ini.
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Bagian formulir pengumpulan: kartu formulir + panel panduan berwarna navy.
+ * Setelah batas waktu (`isClosed`), formulir disembunyikan dan diganti
+ * pemberitahuan "Pengumpulan Karya Telah Ditutup".
+ */
+export function SubmissionSection({
+  onCreate,
+  isClosed = false,
+  deadlineIso = APP_CONFIG.deadlineIso,
+  deadlineLabel = APP_CONFIG.deadlineLabel,
+}) {
   return (
     <section id="kumpulkan" className="submission-section" aria-labelledby="submission-title">
       <div className="dot-field submission-dots" aria-hidden="true" />
@@ -48,7 +82,19 @@ export function SubmissionSection({ onCreate }) {
 
         <div className="grid items-start gap-6 lg:grid-cols-[1.12fr_0.88fr] lg:gap-8">
           <div className="min-w-0" data-reveal>
-            <SubmissionForm onSubmit={onCreate} />
+            {isClosed ? (
+              <SubmissionClosedNotice deadlineLabel={deadlineLabel} />
+            ) : (
+              <>
+                <div className="submission-deadline-banner" role="note">
+                  <CalendarDays size={16} strokeWidth={2.3} aria-hidden="true" />
+                  <span>
+                    Batas pengumpulan: <strong>{deadlineLabel}</strong>
+                  </span>
+                </div>
+                <SubmissionForm onSubmit={onCreate} />
+              </>
+            )}
           </div>
 
           <aside
@@ -100,11 +146,11 @@ export function SubmissionSection({ onCreate }) {
                   </span>
                   <div>
                     <p className="aside-deadline-label">Batas pengumpulan karya</p>
-                    <p className="aside-deadline-date">{APP_CONFIG.deadlineLabel}</p>
+                    <p className="aside-deadline-date">{deadlineLabel}</p>
                   </div>
                 </div>
                 <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2">
-                  <InlineDeadlineStatus />
+                  <InlineDeadlineStatus deadlineIso={deadlineIso} />
                   <span className="text-[10.5px] font-semibold text-cream/50">
                     Waktu Indonesia Barat
                   </span>

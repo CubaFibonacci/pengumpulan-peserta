@@ -3,7 +3,7 @@ import { HeroCountdown } from './Countdown';
 import { HeroShowcase } from './HeroShowcase';
 import { padTwo } from '../utils/format';
 
-export function Hero({ stats }) {
+export function Hero({ stats, deadlineIso, deadlineLabel }) {
   return (
     <section id="beranda" className="hero-section texture-grain" aria-labelledby="hero-title">
       <div className="hero-glow" aria-hidden="true" />
@@ -72,7 +72,7 @@ export function Hero({ stats }) {
             </div>
 
             <div className="hero-rise mt-6" style={{ '--delay': '320ms' }}>
-              <HeroCountdown />
+              <HeroCountdown deadlineIso={deadlineIso} deadlineLabel={deadlineLabel} />
             </div>
           </div>
 

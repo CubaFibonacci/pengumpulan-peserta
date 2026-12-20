@@ -8,6 +8,7 @@ import {
   createSubmission,
   deleteSubmission,
   fetchPublicScore,
+  fetchServerStatus,
   listAdminScoreRecords,
   listAdminSubmissions,
   listScoreRecords,
@@ -70,6 +71,22 @@ describe('submissionService — API client', () => {
 
     await expect(listScoreRecords()).resolves.toEqual([{ submissionId: 'sub-1' }]);
     expect(lastCall()).toMatchObject({ url: '/api/scores', init: { credentials: 'include' } });
+  });
+
+  it('fetchServerStatus membaca GET /api/status dan mengembalikan objek data', async () => {
+    const statusPayload = {
+      isClosed: true,
+      deadline: '2026-12-23T23:59:59+07:00',
+      deadlineLabel: '23 Desember 2026 pukul 23:59 WIB',
+      serverTime: '2026-12-24T00:00:01.000Z',
+    };
+    fetchMock.mockResolvedValueOnce(jsonResponse({ data: statusPayload }));
+
+    await expect(fetchServerStatus()).resolves.toEqual(statusPayload);
+    expect(lastCall()).toMatchObject({
+      url: '/api/status',
+      init: { method: 'GET', credentials: 'include' },
+    });
   });
 
   it('createSubmission mengirim POST /api/submissions dan mengembalikan karya tersimpan', async () => {

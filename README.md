@@ -1,6 +1,6 @@
 # PADECO 2026 — Portal Pengumpulan Karya
 
-Portal pengumpulan karya digital untuk **PADECO (Pagelaran Design & Code) 2026**, kompetisi teknologi dan kreativitas digital yang diselenggarakan oleh **Program Studi Teknik Informatika, Fakultas Ilmu Komputer, Universitas Al-Khairiyah**, dengan tema _"Generasi Berkarakter, Wujudkan Semangat Lewat Karya Digital"_ dan batas pengumpulan **23 Desember 2026 pukul 23.59 WIB**.
+Portal pengumpulan karya digital untuk **PADECO (Pagelaran Design & Code) 2026**, kompetisi teknologi dan kreativitas digital yang diselenggarakan oleh **Program Studi Teknik Informatika, Fakultas Ilmu Komputer, Universitas Al-Khairiyah**, dengan tema _"Generasi Berkarakter, Wujudkan Semangat Lewat Karya Digital"_ dan batas pengumpulan **23 Desember 2026 pukul 23:59 WIB** (penutupan otomatis di server).
 
 Portal ini merupakan versi ringkas pengumpulan karya berbasis tautan video: peserta mengisi lima kolom — nama tim/anggota, asal sekolah/instansi, tautan video YouTube, link repositori GitHub, dan link deployment/demo live — lalu karyanya langsung tampil di galeri publik. Setiap kartu karya dapat dibuka menjadi **modal detail peserta** berisi pemutar video, identitas tim, status penilaian juri, rincian skor lima kriteria, catatan juri, serta tombol **Salin Tautan** ke tautan langsung `#peserta-slug`. Tampilan menggunakan palet navy (`#0A1D4B`) dan krem (`#F5F3EC`), logo resmi PADECO, serta tipografi Plus Jakarta Sans.
 
@@ -197,13 +197,14 @@ web-padeco/
 │  │  └─ security.js           # CORS allowlist + credentials, origin guard CSRF, rate limiter login
 │  ├─ routes/
 │  │  ├─ auth.js               # POST /api/auth/login, POST /api/auth/logout, GET /api/auth/me
-│  │  ├─ public.js             # Endpoint publik: submissions, scores, penilaian publik, health
+│  │  ├─ public.js             # Endpoint publik: status (batas waktu), submissions, scores, penilaian publik, health
 │  │  ├─ penilaian.js          # POST/PUT /api/penilaian/:submissionId (wajib admin)
 │  │  └─ admin.js              # /api/admin/* (seluruhnya wajib login + role admin)
 │  ├─ scripts/
 │  │  ├─ seed.js               # CLI `npm run seed` (migrasi + akun admin)
 │  │  └─ cleanup-demo.js       # CLI `npm run cleanup:demo` (bersihkan baris demo lama)
 │  ├─ utils/
+│  │  ├─ deadline.js           # Batas waktu pengumpulan: cek tutup, label WIB, status publik
 │  │  ├─ links.js              # Validasi & normalisasi tautan GitHub & deployment (mandiri)
 │  │  ├─ members.js            # Parser nama anggota/tim (mandiri, tanpa impor dari src/)
 │  │  ├─ sanitize.js           # Pembersih teks (buang tag HTML, karakter kontrol/zero-width)
@@ -213,6 +214,7 @@ web-padeco/
 │     ├─ auth.test.js          # Login/logout/me, JWT palsu/kedaluwarsa, role juri (403), rate limit
 │     ├─ security.test.js      # CORS, CSRF origin guard, helmet, 401 endpoint sensitif, sanitasi XSS
 │     ├─ works.test.js         # CRUD karya + tautan, penilaian 5 kriteria, cascade
+│     ├─ deadline.test.js      # Penutupan otomatis setelah batas waktu (403) + GET /api/status
 │     ├─ links.test.js         # Validasi & normalisasi tautan GitHub/deployment
 │     ├─ seed.test.js          # Seed hanya akun admin + migrasi DB lama (hapus baris demo)
 │     └─ helpers.js            # Helper tes: DB in-memory + app Express
@@ -307,8 +309,8 @@ export const APP_CONFIG = {
   eventName: 'PADECO 2026',
   organizer: 'Fakultas Ilmu Komputer, Universitas Al-Khairiyah',
   theme: 'Generasi Berkarakter, Wujudkan Semangat Lewat Karya Digital',
-  deadlineIso: '2026-12-23T23:59:00+07:00',
-  deadlineLabel: '23 Desember 2026 · 23.59 WIB',
+  deadlineIso: '2026-12-23T23:59:59+07:00',
+  deadlineLabel: '23 Desember 2026, 23:59 WIB',
   maxMembers: 12,
 };
 ```
@@ -316,11 +318,11 @@ export const APP_CONFIG = {
 | Properti | Kegunaan |
 | --- | --- |
 | `eventName`, `organizer`, `theme` | Teks branding di header, footer, marquee, dan metadata. |
-| `deadlineIso` | Target hitung mundur (ISO-8601 dengan offset `+07:00`). Setelah lewat, UI menampilkan "Tenggat pengumpulan telah berakhir". |
-| `deadlineLabel` | Label tenggat yang ditampilkan di topbar, hero, panel panduan, dan footer. |
+| `deadlineIso` | Target hitung mundur & deadline bawaan (ISO-8601 dengan offset `+07:00`, wajib karena server berjalan di UTC). Dipakai sebagai fallback bila `GET /api/status` gagal; status resmi ditentukan server. |
+| `deadlineLabel` | Label tenggat yang ditampilkan di topbar, hero, panel panduan, dan footer (fallback; label resmi dari server memakai format `pukul ... WIB`). |
 | `maxMembers` | Batas jumlah nama yang diproses dari satu kiriman (juga ditegakkan di validasi & constraint database). |
 
-> **Catatan tenggat:** hitung mundur bersifat indikator visual. Formulir tetap dapat mengirim setelah tenggat kecuali Anda menambahkan penegakan waktu di server (mis. pengecekan `Date.now()` di `POST /api/submissions`).
+> **Catatan tenggat:** penutupan pengumpulan **ditegakkan di server**. Setelah `SUBMISSION_DEADLINE` terlewat, `POST /api/submissions` otomatis ditolak dengan **403** dan frontend mengganti formulir dengan pemberitahuan "Pengumpulan Karya Telah Ditutup". Galeri publik dan dashboard admin tetap dapat diakses. Atur deadline produksi lewat variabel `SUBMISSION_DEADLINE` di `.env`.
 
 Konfigurasi acara tidak memuat sandi atau kunci penyimpanan — semuanya dikelola backend melalui `.env` dan database.
 
@@ -336,6 +338,7 @@ Seluruh konfigurasi backend dibaca dari `.env` di root proyek (dimuat oleh `serv
 | `PORT` | – | `4000` | Port server Express. Vite dev server otomatis mem-proxy `/api` ke port ini. |
 | `DATABASE_URL` | – | `file:./data/padeco.db` | Lokasi file SQLite. Path relatif dihitung dari root proyek. Produksi boleh memakai path absolut, mis. `file:/var/data/padeco.db`. |
 | `FRONTEND_ORIGIN` | Ya (produksi) | `http://localhost:5173` (non-produksi) | Origin frontend yang diizinkan untuk CORS + credentials. Boleh lebih dari satu, pisahkan dengan koma. **Wildcard `*` ditolak** saat startup. |
+| `SUBMISSION_DEADLINE` | – | `2026-12-23T23:59:59+07:00` | Batas waktu pengumpulan karya (ISO-8601). **Wajib memakai offset WIB `+07:00`** karena server produksi (mis. Railway) berjalan di UTC — tanpa offset, penutupan otomatis meleset 7 jam. Setelah lewat, `POST /api/submissions` ditolak dengan 403; `GET /api/status` mengembalikan `{ isClosed, deadline, deadlineLabel }`. |
 | `JWT_SECRET` | **Ya** | – | Kunci penandatangan JWT (HS256), **minimal 32 karakter acak**. Buat dengan `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`. |
 | `JWT_EXPIRES_IN` | – | `8h` | Masa berlaku sesi & `maxAge` cookie. Format `30m`, `4h`, `8h`, `1d`; dibatasi 5 menit–24 jam. |
 | `COOKIE_SAMESITE` | – | `strict` | `strict` atau `lax`. |
@@ -435,9 +438,10 @@ Semua respons sukses berbentuk `{ data }` (kecuali auth `{ user }`, logout `{ me
 | Method | Path | Keterangan |
 | --- | --- | --- |
 | `GET` | `/api/health` | `{ status: 'ok' }`. |
-| `GET` | `/api/submissions` | Daftar karya di galeri beserta `githubUrl` & `deploymentUrl` (kolom internal tidak dikirim). |
+| `GET` | `/api/status` | Status batas pengumpulan: `{ data: { isClosed, deadline, deadlineLabel, serverTime } }`. Dipakai frontend agar sinkron dengan jam server. |
+| `GET` | `/api/submissions` | Daftar karya di galeri beserta `githubUrl` & `deploymentUrl` (kolom internal tidak dikirim). Tetap dapat diakses setelah pengumpulan ditutup. |
 | `GET` | `/api/submissions/:id` | Detail satu karya tampil (termasuk `githubUrl` & `deploymentUrl`); 404 bila tidak ada. |
-| `POST` | `/api/submissions` | Kirim karya baru dari formulir publik. Body `{ members, institution, youtubeUrl, githubUrl, deploymentUrl }` (alias snake_case `github_url`/`deployment_url` diterima). Sukses 201 `{ data }`; validasi gagal 422 `{ error, fieldErrors }`; body > 32 KB → 413. |
+| `POST` | `/api/submissions` | Kirim karya baru dari formulir publik. Body `{ members, institution, youtubeUrl, githubUrl, deploymentUrl }` (alias snake_case `github_url`/`deployment_url` diterima). Sukses 201 `{ data }`; validasi gagal 422 `{ error, fieldErrors }`; **setelah `SUBMISSION_DEADLINE` terlewat → 403 `{ error, code: 'SUBMISSION_CLOSED', isClosed, deadline }`**; body > 32 KB → 413. |
 | `GET` | `/api/scores` | Seluruh penilaian untuk karya yang tampil. |
 | `GET` | `/api/submissions/:id/penilaian` | Detail penilaian satu karya tampil (`{ data: null }` bila belum dinilai); 404 bila karya tidak ada. |
 
@@ -620,7 +624,7 @@ Nama berkas ekspor memakai tanggal WIB: `padeco-2026-karya-YYYY-MM-DD.csv` (CSV 
 - **Password hash bcrypt.** Cost default 12 (`BCRYPT_SALT_ROUNDS`, 10–15). Saat login dengan username tidak dikenal, server tetap menjalankan `bcrypt.compare` terhadap hash tiruan agar waktu respons tidak membocorkan keberadaan akun. Respons gagal selalu generik `"Username atau password salah."`.
 - **Data yang dikembalikan ke publik sudah disaring.** Endpoint publik hanya mengembalikan kolom publik karya (termasuk `githubUrl`/`deploymentUrl`) dan skor milik karya tampil, tanpa kolom internal seperti `scoredBy` atau `password_hash`. Data admin (`/api/admin/*`, `/api/auth/me`) hanya untuk role `admin` dan tidak pernah menyertakan `password_hash`.
 - **Belum ada CAPTCHA atau moderasi otomatis.** Untuk acara publik berskala besar, pertimbangkan Cloudflare Turnstile di formulir kirim, rate limit tambahan untuk `POST /api/submissions`, dan backup berkala file SQLite (`data/padeco.db` beserta file `-wal`/`-shm` atau menggunakan `sqlite3 .backup`).
-- **Tenggat pengumpulan** hanya indikator visual di frontend. Untuk menutup pengiriman otomatis, tambahkan pengecekan waktu di `POST /api/submissions` (mis. tolak bila `Date.now() > Date.parse(APP_CONFIG.deadlineIso)`).
+- **Tenggat pengumpulan ditegakkan di server.** `SUBMISSION_DEADLINE` (default `2026-12-23T23:59:59+07:00`, offset WIB wajib) diperiksa di `POST /api/submissions`; setelah lewat, kiriman ditolak **403** dengan pesan jelas. Frontend membaca status resmi dari `GET /api/status` (bukan hanya jam perangkat), lalu mengganti formulir dengan pemberitahuan \"Pengumpulan Karya Telah Ditutup\". Galeri publik (`GET /api/submissions`) dan dashboard admin (termasuk tambah/edit/hapus karya) tetap berfungsi.
 - **Video YouTube** harus berstatus Publik atau Unlisted agar dapat diputar; video privat akan menampilkan thumbnail fallback dan iframe gagal memutar. Aplikasi tidak memanggil YouTube Data API sehingga tidak memerlukan API key.
 - **Penilaian juri bersifat publik setelah disimpan.** Skor lima kriteria, total, rata-rata, waktu penilaian, dan catatan juri ditampilkan di modal detail peserta yang dapat diakses siapa pun (termasuk lewat tautan `#peserta-slug`) dan ikut terekspor di JSON admin. Catatan juri dibersihkan dari HTML, tetapi pastikan juri tidak menulis data sensitif di catatan.
 - **Privasi data peserta:** nama dan asal sekolah ditampilkan publik di galeri dan modal detail peserta (termasuk tautan langsung yang dapat dibagikan). Sampaikan hal ini kepada peserta (sudah tercantum pada catatan di formulir).

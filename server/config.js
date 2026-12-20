@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DEFAULT_SUBMISSION_DEADLINE, formatDeadlineLabel } from './utils/deadline.js';
 
 /** Akar proyek (folder yang berisi package.json). */
 export const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -129,6 +130,15 @@ export function loadConfig(env = process.env) {
     fail('COOKIE_NAME hanya boleh berisi huruf, angka, garis bawah, atau tanda hubung (3–40 karakter).');
   }
 
+  // Batas waktu pengumpulan karya. Offset WIB (+07:00) ditulis eksplisit karena
+  // server produksi (mis. Railway) berjalan di UTC — tanpa offset, penutupan
+  // otomatis akan meleset 7 jam.
+  const submissionDeadline = String(env.SUBMISSION_DEADLINE || DEFAULT_SUBMISSION_DEADLINE).trim();
+  const submissionDeadlineMs = new Date(submissionDeadline).getTime();
+  if (!Number.isFinite(submissionDeadlineMs)) {
+    fail('SUBMISSION_DEADLINE tidak valid. Gunakan format ISO-8601 dengan offset WIB, contoh: 2026-12-23T23:59:59+07:00.');
+  }
+
   return Object.freeze({
     nodeEnv,
     isProduction,
@@ -146,6 +156,9 @@ export function loadConfig(env = process.env) {
     cookieSecure,
     cookiePath: '/api',
     bcryptSaltRounds,
+    submissionDeadline,
+    submissionDeadlineMs,
+    submissionDeadlineLabel: formatDeadlineLabel(submissionDeadline),
     trustProxy: parseTrustProxy(env.TRUST_PROXY),
     loginRateLimit: Object.freeze({
       windowMs: 15 * 60 * 1000,
