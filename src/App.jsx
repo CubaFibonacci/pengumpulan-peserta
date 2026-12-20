@@ -1,0 +1,146 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Footer } from './components/Footer';
+import { GallerySection } from './components/GallerySection';
+import { Header } from './components/Header';
+import { Hero } from './components/Hero';
+import { Marquee } from './components/Marquee';
+import { ParticipantDetailModal } from './components/ParticipantDetailModal';
+import { SubmissionSection } from './components/SubmissionSection';
+import { Toast } from './components/Toast';
+import { useScrollReveal } from './hooks/useScrollReveal';
+import { useSubmissions } from './hooks/useSubmissions';
+import {
+  buildParticipantHash,
+  findSubmissionByParticipantHash,
+  isParticipantHash,
+} from './utils/slug';
+
+/**
+ * Mengganti hash URL tanpa menambah riwayat atau memuat ulang halaman.
+ * Dipakai untuk tautan langsung peserta (`#peserta-slug`) saat modal dibuka/ditutup.
+ */
+function replaceLocationHash(hash) {
+  const { pathname, search } = window.location;
+  window.history.replaceState(window.history.state, '', `${pathname}${search}${hash}`);
+}
+
+export default function App() {
+  const { submissions, scoresById, isLoading, loadError, stats, addSubmission, refresh } =
+    useSubmissions();
+  const [toast, setToast] = useState(null);
+  const [galleryFocus, setGalleryFocus] = useState({ key: 0, highlightId: null });
+  const [activeParticipantId, setActiveParticipantId] = useState(null);
+
+  // `galleryFocus.key` berubah saat galeri di-remount, sehingga elemen reveal baru ikut diamati.
+  useScrollReveal(galleryFocus.key);
+
+  const closeToast = useCallback(() => setToast(null), []);
+
+  const activeParticipant = useMemo(
+    () => submissions.find((item) => item.id === activeParticipantId) ?? null,
+    [submissions, activeParticipantId],
+  );
+
+  const openParticipant = useCallback(
+    (submission) => {
+      if (!submission) return;
+      setActiveParticipantId(submission.id);
+
+      const hash = buildParticipantHash(submission, submissions);
+      if (hash && window.location.hash !== hash) {
+        replaceLocationHash(hash);
+      }
+    },
+    [submissions],
+  );
+
+  const closeParticipant = useCallback(() => {
+    setActiveParticipantId(null);
+    if (isParticipantHash(window.location.hash)) {
+      replaceLocationHash('');
+    }
+  }, []);
+
+  // Tautan langsung `#peserta-slug`: buka modal otomatis setelah data selesai dimuat,
+  // dan ikuti perubahan hash (mis. pengguna menempel hash lain di bilah alamat).
+  useEffect(() => {
+    if (isLoading) return undefined;
+
+    const syncFromHash = () => {
+      const hash = window.location.hash;
+      if (!isParticipantHash(hash)) {
+        setActiveParticipantId(null);
+        return;
+      }
+
+      const match = findSubmissionByParticipantHash(submissions, hash);
+      setActiveParticipantId(match ? match.id : null);
+    };
+
+    syncFromHash();
+    window.addEventListener('hashchange', syncFromHash);
+    return () => window.removeEventListener('hashchange', syncFromHash);
+  }, [submissions, isLoading]);
+
+  const handleCreateSubmission = useCallback(
+    async (payload) => {
+      const created = await addSubmission(payload);
+
+      setToast({
+        id: created.id,
+        title: 'Karya berhasil dikirim!',
+        message: 'Karyamu sudah tampil di galeri publik PADECO 2026.',
+        actionLabel: 'Lihat karya',
+        onAction: () => {
+          setGalleryFocus((previous) => ({
+            key: previous.key + 1,
+            highlightId: created.id,
+          }));
+        },
+      });
+
+      return created;
+    },
+    [addSubmission],
+  );
+
+  return (
+    <>
+      <a href="#konten" className="skip-link">
+        Langsung ke konten utama
+      </a>
+
+      <Header />
+
+      <main id="konten" tabIndex={-1}>
+        <Hero stats={stats} />
+        <Marquee />
+        <SubmissionSection onCreate={handleCreateSubmission} />
+        <GallerySection
+          key={galleryFocus.key}
+          submissions={submissions}
+          scoresById={scoresById}
+          isLoading={isLoading}
+          loadError={loadError}
+          onRetry={refresh}
+          onOpenParticipant={openParticipant}
+          initialHighlightId={galleryFocus.highlightId}
+        />
+      </main>
+
+      <Footer />
+
+      {activeParticipant && (
+        <ParticipantDetailModal
+          key={activeParticipant.id}
+          submission={activeParticipant}
+          score={scoresById[activeParticipant.id] ?? null}
+          submissions={submissions}
+          onClose={closeParticipant}
+        />
+      )}
+
+      <Toast toast={toast} onClose={closeToast} />
+    </>
+  );
+}

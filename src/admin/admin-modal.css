@@ -1,0 +1,399 @@
+/* ==========================================================================
+   MODAL EDITOR KARYA & DIALOG KONFIRMASI
+   ========================================================================== */
+
+@keyframes adm-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes adm-modal-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(12px) scale(0.975);
+  }
+}
+
+@keyframes adm-backdrop-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.adm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  overflow-y: auto;
+  padding: max(0.85rem, env(safe-area-inset-top)) 0.85rem max(0.85rem, env(safe-area-inset-bottom));
+  background-color: rgba(6, 19, 50, 0.62);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  animation: adm-backdrop-in 0.25s ease both;
+}
+
+/* --------------------------------------------------------------------------
+   Modal tambah/edit karya
+   -------------------------------------------------------------------------- */
+
+.adm-modal-panel {
+  width: 100%;
+  max-width: 36rem;
+  margin: auto;
+  overflow: hidden;
+  border: 1px solid rgba(245, 243, 236, 0.4);
+  border-radius: 1.6rem;
+  background-color: #fff;
+  box-shadow:
+    0 45px 90px -35px rgba(6, 19, 50, 0.7),
+    0 12px 28px -18px rgba(6, 19, 50, 0.35);
+  animation: adm-modal-in 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.adm-modal-form {
+  display: flex;
+  flex-direction: column;
+}
+
+.adm-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.9rem;
+  padding: 1.15rem 1.1rem 0.95rem;
+  border-bottom: 1px solid rgba(10, 29, 75, 0.07);
+  background: linear-gradient(180deg, var(--color-cream-50), #fff);
+}
+
+.adm-modal-head-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.8rem;
+  min-width: 0;
+}
+
+.adm-modal-icon {
+  display: grid;
+  place-items: center;
+  width: 2.7rem;
+  height: 2.7rem;
+  flex-shrink: 0;
+  border-radius: 0.9rem;
+  background-color: var(--color-navy-900);
+  color: var(--color-cream);
+  box-shadow: 0 14px 24px -14px rgba(10, 29, 75, 0.7);
+}
+
+.adm-modal-title {
+  margin-top: 0.2rem;
+  color: var(--color-navy-950);
+  font-size: clamp(1.12rem, 2.4vw, 1.38rem);
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.028em;
+}
+
+.adm-modal-sub {
+  margin-top: 0.3rem;
+  color: var(--color-muted);
+  font-size: 0.76rem;
+  font-weight: 500;
+  line-height: 1.55;
+}
+
+.adm-modal-close {
+  display: grid;
+  place-items: center;
+  width: 2.35rem;
+  height: 2.35rem;
+  flex-shrink: 0;
+  border: 1px solid rgba(10, 29, 75, 0.1);
+  border-radius: 999px;
+  background-color: #fff;
+  color: var(--color-navy-900);
+  transition:
+    background-color 0.2s ease,
+    transform 0.2s ease;
+}
+
+.adm-modal-close:hover:not(:disabled) {
+  background-color: var(--color-cream);
+  transform: rotate(4deg);
+}
+
+.adm-modal-close:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.adm-modal-body {
+  display: grid;
+  gap: 1.1rem;
+  padding: 1.1rem;
+}
+
+.adm-preview {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid rgba(10, 29, 75, 0.09);
+  border-radius: 1rem;
+  background-color: var(--color-cream-50);
+  animation: adm-fade-up 0.3s ease both;
+}
+
+.adm-preview-thumb {
+  display: block;
+  width: 4.4rem;
+  flex-shrink: 0;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: 0.6rem;
+  background-color: var(--color-navy-900);
+}
+
+.adm-preview-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.08rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.adm-preview-title {
+  color: var(--color-navy-950);
+  font-size: 0.73rem;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.adm-preview-meta {
+  color: var(--color-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.64rem;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.adm-preview-check {
+  flex-shrink: 0;
+  color: #12b76a;
+}
+
+.adm-form-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid rgba(10, 29, 75, 0.07);
+  border-radius: 0.9rem;
+  background-color: var(--color-cream-50);
+  color: var(--color-muted);
+  font-size: 0.71rem;
+  font-weight: 500;
+  line-height: 1.6;
+}
+
+.adm-form-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.8rem 0.9rem;
+  border: 1px solid rgba(217, 45, 32, 0.25);
+  border-radius: 1rem;
+  background-color: #fef3f2;
+  color: #b42318;
+  font-size: 0.76rem;
+  font-weight: 700;
+  line-height: 1.55;
+}
+
+.adm-modal-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.55rem;
+  padding: 0.9rem 1.1rem 1.05rem;
+  border-top: 1px solid rgba(10, 29, 75, 0.07);
+  background-color: var(--color-cream-50);
+}
+
+/* Transisi keluar: overlay & panel memudar sebelum modal di-unmount. */
+.adm-overlay.is-closing {
+  pointer-events: none;
+  animation: adm-backdrop-out 0.18s ease forwards;
+}
+
+.adm-overlay.is-closing .adm-modal-panel,
+.adm-overlay.is-closing .adm-dialog-panel {
+  animation: adm-modal-out 0.18s ease forwards;
+}
+
+.adm-modal-foot .adm-btn {
+  flex: 1 1 0;
+}
+
+/* --------------------------------------------------------------------------
+   Dialog konfirmasi
+   -------------------------------------------------------------------------- */
+
+.adm-dialog-panel {
+  position: relative;
+  width: 100%;
+  max-width: 26.5rem;
+  margin: auto;
+  padding: 1.45rem 1.2rem 1.2rem;
+  border: 1px solid rgba(245, 243, 236, 0.4);
+  border-radius: 1.6rem;
+  background-color: #fff;
+  box-shadow:
+    0 45px 90px -35px rgba(6, 19, 50, 0.7),
+    0 12px 28px -18px rgba(6, 19, 50, 0.35);
+  animation: adm-modal-in 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.adm-dialog-close {
+  position: absolute;
+  top: 0.9rem;
+  right: 0.9rem;
+  display: grid;
+  place-items: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  border: 0;
+  border-radius: 999px;
+  background-color: var(--color-cream);
+  color: var(--color-navy-900);
+  transition: background-color 0.2s ease;
+}
+
+.adm-dialog-close:hover:not(:disabled) {
+  background-color: var(--color-cream-200);
+}
+
+.adm-dialog-close:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.adm-dialog-icon {
+  display: grid;
+  place-items: center;
+  width: 3.2rem;
+  height: 3.2rem;
+  margin-bottom: 1rem;
+  border-radius: 1.05rem;
+  background-color: #fef3f2;
+  color: #b42318;
+  box-shadow: inset 0 0 0 1px rgba(180, 35, 24, 0.12);
+}
+
+.adm-dialog-panel.is-primary .adm-dialog-icon {
+  background-color: var(--color-navy-50);
+  color: var(--color-navy-900);
+  box-shadow: inset 0 0 0 1px rgba(10, 29, 75, 0.08);
+}
+
+.adm-dialog-title {
+  padding-right: 1.75rem;
+  color: var(--color-navy-950);
+  font-size: 1.15rem;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.adm-dialog-text {
+  margin-top: 0.5rem;
+  color: var(--color-muted);
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1.65;
+}
+
+.adm-dialog-text strong {
+  color: var(--color-navy-950);
+  font-weight: 800;
+}
+
+.adm-dialog-detail {
+  margin-top: 0.75rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid rgba(10, 29, 75, 0.07);
+  border-radius: 0.85rem;
+  background-color: var(--color-cream-50);
+  color: var(--color-navy-800);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.adm-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin-top: 1.25rem;
+}
+
+.adm-dialog-actions .adm-btn {
+  flex: 1 1 8rem;
+}
+
+@media (min-width: 640px) {
+  .adm-overlay {
+    padding: 1.5rem;
+  }
+
+  .adm-modal-head {
+    padding: 1.45rem 1.6rem 1.15rem;
+  }
+
+  .adm-modal-body {
+    gap: 1.2rem;
+    padding: 1.35rem 1.6rem 1.3rem;
+  }
+
+  .adm-modal-foot {
+    padding: 0.95rem 1.6rem 1.15rem;
+  }
+
+  .adm-modal-foot .adm-btn,
+  .adm-dialog-actions .adm-btn {
+    flex: 0 0 auto;
+  }
+
+  .adm-dialog-panel {
+    padding: 1.75rem 1.65rem 1.5rem;
+  }
+
+  .adm-dialog-actions {
+    justify-content: flex-end;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adm-modal-panel,
+  .adm-dialog-panel,
+  .adm-preview {
+    animation: none;
+  }
+}

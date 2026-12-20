@@ -1,0 +1,863 @@
+/* ==========================================================================
+   PENILAIAN JURI (SCORING) — RINGKASAN, DAFTAR, & MODAL PENILAIAN
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   Ringkasan penilaian (4 kartu kompak)
+   -------------------------------------------------------------------------- */
+
+.adm-score-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+
+.adm-score-stat {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 0.65rem;
+  min-width: 0;
+  padding: 0.85rem 0.8rem;
+  border: 1px solid rgba(10, 29, 75, 0.07);
+  border-radius: 1.25rem;
+  background-color: #fff;
+  box-shadow:
+    0 18px 44px -34px rgba(10, 29, 75, 0.38),
+    0 4px 12px -10px rgba(10, 29, 75, 0.08);
+  transition:
+    transform 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+.adm-score-stat:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 24px 48px -34px rgba(10, 29, 75, 0.45),
+    0 8px 18px -12px rgba(10, 29, 75, 0.12);
+}
+
+.adm-score-stat-icon {
+  display: grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  flex-shrink: 0;
+  border-radius: 0.78rem;
+}
+
+.adm-score-stat-icon.is-navy {
+  background-color: var(--color-navy-900);
+  color: var(--color-cream);
+}
+
+.adm-score-stat-icon.is-green {
+  background-color: #e4f8ee;
+  color: #087443;
+}
+
+.adm-score-stat-icon.is-amber {
+  background-color: #fff1d6;
+  color: #b54708;
+}
+
+.adm-score-stat-icon.is-blue {
+  background-color: #e7eeff;
+  color: var(--color-navy-700);
+}
+
+.adm-score-stat-value {
+  color: var(--color-navy-950);
+  font-size: clamp(1.25rem, 2.6vw, 1.55rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-score-stat-label {
+  margin-top: 0.24rem;
+  color: var(--color-navy-900);
+  font-size: 0.72rem;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.adm-score-stat-hint {
+  margin-top: 0.16rem;
+  color: var(--color-muted);
+  font-size: 0.64rem;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+/* --------------------------------------------------------------------------
+   Tabel penilaian (layar lebar)
+   -------------------------------------------------------------------------- */
+
+.adm-score-table-wrap {
+  display: none;
+}
+
+.adm-score-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.adm-score-table th {
+  padding: 0.8rem 0.6rem;
+  border-block: 1px solid rgba(10, 29, 75, 0.07);
+  background-color: var(--color-cream-50);
+  color: var(--color-muted);
+  font-size: 0.63rem;
+  font-weight: 800;
+  line-height: 1.4;
+  letter-spacing: 0.09em;
+  text-align: left;
+  text-transform: uppercase;
+  vertical-align: bottom;
+  white-space: normal;
+}
+
+.adm-score-table th:nth-child(1) {
+  width: 27.5%;
+  padding-left: 1.6rem;
+}
+
+.adm-score-table th:nth-child(2) {
+  width: 13.5%;
+}
+
+.adm-score-table th:nth-child(3) {
+  width: 13%;
+}
+
+.adm-score-table th:nth-child(4) {
+  width: 14.5%;
+}
+
+.adm-score-table th:nth-child(5) {
+  width: 13%;
+}
+
+.adm-score-table th:nth-child(6) {
+  padding-right: 1.6rem;
+}
+
+.adm-score-table th.adm-score-th-action {
+  text-align: right;
+}
+
+.adm-score-table td {
+  padding: 0.85rem 0.6rem;
+  border-bottom: 1px solid rgba(10, 29, 75, 0.06);
+  vertical-align: middle;
+}
+
+.adm-score-table td:nth-child(1) {
+  padding-left: 1.6rem;
+}
+
+.adm-score-table td:nth-child(6) {
+  padding-right: 1.6rem;
+}
+
+.adm-score-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.adm-score-table .adm-work-name,
+.adm-score-card .adm-work-name {
+  flex-wrap: wrap;
+  row-gap: 0.15rem;
+}
+
+.adm-score-table .adm-work-lead,
+.adm-score-card .adm-work-lead {
+  display: -webkit-box;
+  flex: 1 1 6rem;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+  text-overflow: clip;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.adm-score-thumb {
+  width: 4rem;
+  aspect-ratio: 16 / 10;
+  border-radius: 0.72rem;
+  box-shadow: 0 10px 20px -14px rgba(10, 29, 75, 0.5);
+  cursor: default;
+}
+
+.adm-score-thumb:hover .adm-thumb-img {
+  transform: none;
+}
+
+.adm-score-rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 0.12rem 0.4rem;
+  border: 1px solid rgba(180, 120, 0, 0.2);
+  border-radius: 999px;
+  background-color: #fff4d6;
+  color: #8a5a00;
+  font-size: 0.62rem;
+  font-weight: 800;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-score-yt {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.38rem 0.5rem;
+  border-radius: 999px;
+  background-color: var(--color-cream);
+  color: var(--color-navy-900);
+  font-size: 0.68rem;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease,
+    transform 0.2s ease;
+}
+
+.adm-score-yt:hover {
+  background-color: var(--color-navy-900);
+  color: var(--color-cream);
+  transform: translateY(-1px);
+}
+
+.adm-score-yt:focus-visible {
+  outline: 2px solid var(--color-navy-600);
+  outline-offset: 2px;
+}
+
+.adm-score-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.3rem 0.58rem;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.adm-score-status svg {
+  flex-shrink: 0;
+}
+
+.adm-score-status.is-scored {
+  background-color: #e9f9f0;
+  color: #086c43;
+  box-shadow: inset 0 0 0 1px rgba(18, 183, 106, 0.22);
+}
+
+.adm-score-status.is-unscored {
+  background-color: #fff4e5;
+  color: #b54708;
+  box-shadow: inset 0 0 0 1px rgba(247, 144, 9, 0.26);
+}
+
+.adm-score-total-main {
+  display: flex;
+  align-items: baseline;
+  gap: 0.22rem;
+  color: var(--color-muted);
+  font-size: 0.64rem;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.adm-score-total-main strong {
+  color: var(--color-navy-950);
+  font-size: 1.02rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-score-total-sub {
+  margin-top: 0.14rem;
+  color: var(--color-muted);
+  font-size: 0.64rem;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.adm-score-dash {
+  color: rgba(78, 90, 115, 0.6);
+  font-weight: 800;
+}
+
+.adm-score-action-cell {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.adm-score-action-btn {
+  white-space: nowrap;
+}
+
+/* --------------------------------------------------------------------------
+   Kartu penilaian (layar sempit & sedang)
+   -------------------------------------------------------------------------- */
+
+.adm-score-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.8rem;
+  margin: 0;
+  padding: 0.95rem 1rem 1.05rem;
+  list-style: none;
+}
+
+.adm-score-card {
+  gap: 0.75rem;
+}
+
+.adm-score-card-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.adm-score-metric {
+  min-width: 0;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid rgba(10, 29, 75, 0.06);
+  border-radius: 0.85rem;
+  background-color: var(--color-cream-50);
+}
+
+.adm-score-metric-label {
+  color: var(--color-muted);
+  font-size: 0.6rem;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.adm-score-metric-value {
+  display: flex;
+  align-items: baseline;
+  gap: 0.22rem;
+  margin-top: 0.18rem;
+  color: var(--color-navy-950);
+  font-size: 1.02rem;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-score-metric-value span {
+  color: var(--color-muted);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.adm-score-card-actions .adm-btn {
+  flex: 1 1 8rem;
+}
+
+.adm-score-card-actions .adm-score-action-btn {
+  flex: 1.35 1 9rem;
+}
+
+/* --------------------------------------------------------------------------
+   Modal penilaian
+   -------------------------------------------------------------------------- */
+
+.adm-score-panel {
+  max-width: 43rem;
+}
+
+.adm-score-modal-body {
+  gap: 1rem;
+}
+
+.adm-score-work {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid rgba(10, 29, 75, 0.08);
+  border-radius: 1rem;
+  background-color: var(--color-cream-50);
+}
+
+.adm-score-work-thumb {
+  display: block;
+  width: 4.6rem;
+  flex-shrink: 0;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: 0.65rem;
+  background-color: var(--color-navy-900);
+  box-shadow: 0 10px 20px -14px rgba(10, 29, 75, 0.55);
+}
+
+.adm-score-work-inst {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  color: var(--color-navy-900);
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.adm-score-work-inst svg {
+  flex-shrink: 0;
+}
+
+.adm-score-work-meta {
+  margin-top: 0.1rem;
+  overflow: hidden;
+  color: var(--color-muted);
+  font-size: 0.66rem;
+  font-weight: 600;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adm-score-work-link {
+  flex-shrink: 0;
+}
+
+.adm-score-criteria {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.adm-score-field {
+  min-width: 0;
+  padding: 0.78rem 0.85rem 0.8rem;
+  border: 1px solid rgba(10, 29, 75, 0.09);
+  border-radius: 1rem;
+  background-color: #fff;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.adm-score-field:focus-within {
+  border-color: rgba(45, 82, 166, 0.5);
+  box-shadow: 0 0 0 4px rgba(70, 110, 200, 0.1);
+}
+
+.adm-score-field.has-error {
+  border-color: rgba(217, 45, 32, 0.4);
+  background-color: #fffbfa;
+}
+
+.adm-score-field-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+}
+
+.adm-score-field-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  color: var(--color-navy-950);
+  font-size: 0.77rem;
+  font-weight: 800;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+
+.adm-score-num {
+  display: inline-grid;
+  place-items: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  flex-shrink: 0;
+  border-radius: 0.45rem;
+  background-color: var(--color-navy-900);
+  color: var(--color-cream);
+  font-size: 0.62rem;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-score-field-desc {
+  margin-top: 0.2rem;
+  padding-left: 1.85rem;
+  color: var(--color-muted);
+  font-size: 0.66rem;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.adm-score-input-wrap {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 0.1rem;
+  margin-left: auto;
+  padding: 0.18rem 0.45rem 0.18rem 0.3rem;
+  border: 1.5px solid rgba(10, 29, 75, 0.14);
+  border-radius: 0.75rem;
+  background-color: #fff;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.adm-score-input-wrap:focus-within {
+  border-color: var(--color-navy-600);
+  box-shadow: 0 0 0 4px rgba(70, 110, 200, 0.16);
+}
+
+.adm-score-field.has-error .adm-score-input-wrap {
+  border-color: #d92d20;
+}
+
+.adm-score-number {
+  width: 2.65rem;
+  padding: 0.22rem 0.1rem;
+  border: 0;
+  background-color: transparent;
+  color: var(--color-navy-950);
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1.2;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+  -webkit-appearance: none;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.adm-score-number::-webkit-outer-spin-button,
+.adm-score-number::-webkit-inner-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+
+.adm-score-number:disabled {
+  opacity: 0.6;
+}
+
+.adm-score-max {
+  color: var(--color-muted);
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.adm-score-slider-row {
+  margin-top: 0.6rem;
+}
+
+.adm-score-slider {
+  display: block;
+  width: 100%;
+  height: 1.35rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.adm-score-slider:focus-visible {
+  outline: none;
+}
+
+.adm-score-slider::-webkit-slider-runnable-track {
+  height: 0.42rem;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    var(--color-navy-700) 0%,
+    var(--color-navy-500) var(--score-fill, 0%),
+    rgba(10, 29, 75, 0.12) var(--score-fill, 0%),
+    rgba(10, 29, 75, 0.12) 100%
+  );
+}
+
+.adm-score-slider::-webkit-slider-thumb {
+  width: 1.05rem;
+  height: 1.05rem;
+  margin-top: -0.315rem;
+  border: 3px solid var(--color-navy-700);
+  border-radius: 50%;
+  background-color: #fff;
+  box-shadow: 0 4px 10px -4px rgba(10, 29, 75, 0.6);
+  transition:
+    transform 0.18s ease,
+    border-color 0.18s ease;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.adm-score-slider:hover::-webkit-slider-thumb {
+  border-color: var(--color-navy-600);
+  transform: scale(1.1);
+}
+
+.adm-score-slider:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px rgba(70, 110, 200, 0.26);
+}
+
+.adm-score-slider::-moz-range-track {
+  height: 0.42rem;
+  border-radius: 999px;
+  background-color: rgba(10, 29, 75, 0.12);
+}
+
+.adm-score-slider::-moz-range-progress {
+  height: 0.42rem;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--color-navy-700), var(--color-navy-500));
+}
+
+.adm-score-slider::-moz-range-thumb {
+  width: 1.05rem;
+  height: 1.05rem;
+  border: 3px solid var(--color-navy-700);
+  border-radius: 50%;
+  background-color: #fff;
+  box-shadow: 0 4px 10px -4px rgba(10, 29, 75, 0.6);
+}
+
+.adm-score-slider:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.adm-score-error {
+  margin-top: 0.45rem;
+}
+
+/* Ringkasan total & rata-rata */
+.adm-score-summary {
+  position: relative;
+  overflow: hidden;
+  padding: 0.9rem 0.95rem;
+  border-radius: 1.15rem;
+  background-color: var(--color-navy-900);
+  background-image:
+    radial-gradient(120% 150% at 100% 0%, rgba(70, 110, 200, 0.5) 0%, transparent 58%),
+    linear-gradient(140deg, #0e2458 0%, #081739 62%, #061332 100%);
+  color: var(--color-cream);
+  box-shadow: 0 22px 44px -28px rgba(6, 19, 50, 0.75);
+}
+
+.adm-score-summary-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem 0.75rem;
+}
+
+.adm-score-summary-icon {
+  display: grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  flex-shrink: 0;
+  border-radius: 0.75rem;
+  background-color: rgba(245, 243, 236, 0.1);
+  color: var(--color-periwinkle);
+  box-shadow: inset 0 0 0 1px rgba(245, 243, 236, 0.1);
+}
+
+.adm-score-summary-block {
+  min-width: 0;
+}
+
+.adm-score-summary-label {
+  color: rgba(245, 243, 236, 0.62);
+  font-size: 0.6rem;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.adm-score-summary-value {
+  display: flex;
+  align-items: baseline;
+  gap: 0.15rem;
+  margin-top: 0.12rem;
+  color: #fff;
+  font-size: clamp(1.3rem, 4vw, 1.65rem);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.adm-score-summary-unit {
+  color: rgba(245, 243, 236, 0.6);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.adm-score-summary-divider {
+  width: 1px;
+  height: 2.2rem;
+  background-color: rgba(245, 243, 236, 0.14);
+}
+
+.adm-score-summary-bar {
+  height: 0.4rem;
+  margin-top: 0.75rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background-color: rgba(245, 243, 236, 0.14);
+}
+
+.adm-score-summary-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--color-periwinkle), #7ee0b8);
+  transition: width 0.25s ease;
+}
+
+.adm-score-summary-note {
+  margin-top: 0.5rem;
+  color: rgba(245, 243, 236, 0.62);
+  font-size: 0.64rem;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+/* Catatan / feedback */
+.adm-score-note-field .adm-label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.1rem;
+}
+
+.adm-label-optional {
+  color: var(--color-muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.adm-score-note {
+  min-height: 5.2rem;
+  resize: vertical;
+}
+
+/* --------------------------------------------------------------------------
+   Responsif
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 520px) {
+  .adm-score-field-head {
+    gap: 0.45rem;
+  }
+
+  .adm-score-field-desc {
+    padding-left: 0;
+  }
+
+  .adm-score-work {
+    flex-wrap: wrap;
+  }
+
+  .adm-score-work-link {
+    width: 100%;
+  }
+
+  .adm-score-summary-divider {
+    display: none;
+  }
+}
+
+@media (max-width: 359px) {
+  .adm-score-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .adm-score-stat {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 640px) {
+  .adm-score-stats {
+    gap: 0.85rem;
+  }
+
+  .adm-score-stat {
+    padding: 0.95rem 0.95rem 1rem;
+  }
+
+  .adm-score-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.9rem;
+    padding: 1.1rem 1.2rem 1.25rem;
+  }
+
+  .adm-score-work {
+    padding: 0.75rem 0.85rem;
+  }
+
+  .adm-score-field {
+    padding: 0.85rem 0.95rem 0.9rem;
+  }
+}
+
+@media (min-width: 900px) {
+  .adm-score-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1280px) {
+  .adm-score-table-wrap {
+    display: block;
+  }
+
+  .adm-score-cards {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adm-score-stat,
+  .adm-score-summary-bar span {
+    transition: none;
+  }
+}
