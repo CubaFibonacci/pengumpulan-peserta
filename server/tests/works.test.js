@@ -22,13 +22,14 @@ const ADMIN_SUBMISSION_KEYS = [...PUBLIC_SUBMISSION_KEYS, 'updatedAt'].sort();
 const PUBLIC_SCORE_KEYS = ['note', 'scores', 'submissionId', 'updatedAt'];
 
 describe('endpoint publik (tanpa login)', () => {
-  it('galeri kosong secara default (tanpa data dummy) dan hanya mengembalikan kolom aman untuk publik', async () => {
-    const { app, db } = await createTestContext();
+  it('galeri kosong (tanpa data dummy) dan setelah dipublikasikan hanya mengembalikan kolom aman untuk publik', async () => {
+    const { app, db, repo } = await createTestContext();
 
     const empty = await request(app).get('/api/submissions');
     expect(empty.status).toBe(200);
     expect(empty.body.data).toEqual([]);
 
+    repo.setPublicGalleryEnabled(true);
     insertSubmission(db, { id: 'sub-lama', createdAt: '2026-12-18T10:00:00.000Z' });
     insertSubmission(db, { id: 'sub-baru', createdAt: '2026-12-20T10:00:00.000Z' });
 
@@ -51,7 +52,8 @@ describe('endpoint publik (tanpa login)', () => {
   });
 
   it('GET /api/submissions/:id mengembalikan detail publik; karya lama tanpa tautan bernilai null', async () => {
-    const { app, db } = await createTestContext();
+    const { app, db, repo } = await createTestContext();
+    repo.setPublicGalleryEnabled(true);
     insertSubmission(db, { id: 'sub-lama', githubUrl: null, deploymentUrl: null });
 
     const detail = await request(app).get('/api/submissions/sub-lama');
@@ -65,6 +67,7 @@ describe('endpoint publik (tanpa login)', () => {
 
   it('GET /api/scores & GET /api/submissions/:id/penilaian dapat diakses publik dengan data aman', async () => {
     const { app, db, repo } = await createTestContext();
+    repo.setPublicGalleryEnabled(true);
     insertSubmission(db, { id: 'sub-1' });
     insertSubmission(db, { id: 'sub-2' });
     repo.upsertScore('sub-1', VALID_SCORE_PAYLOAD, 1);
@@ -95,7 +98,8 @@ describe('endpoint publik (tanpa login)', () => {
   });
 
   it('POST /api/submissions memvalidasi format YouTube, tautan, teks, dan membersihkan XSS', async () => {
-    const { app } = await createTestContext();
+    const { app, repo } = await createTestContext();
+    repo.setPublicGalleryEnabled(true);
 
     const valid = await request(app).post('/api/submissions').send({
       members: ['<b>Tim</b> Aman', 'Raka <script>alert(1)</script>'],
@@ -264,7 +268,8 @@ describe('endpoint publik (tanpa login)', () => {
 
 describe('penilaian 5 kriteria: POST/PUT /api/penilaian/:submissionId', () => {
   it('admin dapat menyimpan (POST) dan mengubah (PUT) penilaian; publik langsung melihat detailnya', async () => {
-    const { app, db } = await createTestContext();
+    const { app, db, repo } = await createTestContext();
+    repo.setPublicGalleryEnabled(true);
     const { cookie } = await loginAdmin(app);
     insertSubmission(db, { id: 'sub-1' });
 
@@ -381,7 +386,8 @@ describe('penilaian 5 kriteria: POST/PUT /api/penilaian/:submissionId', () => {
 
 describe('operasi admin: karya, penilaian, operasi massal', () => {
   it('admin dapat menambah, mengedit, menghapus karya beserta tautannya; penilaian ikut terhapus', async () => {
-    const { app, db } = await createTestContext();
+    const { app, db, repo } = await createTestContext();
+    repo.setPublicGalleryEnabled(true);
     const { cookie } = await loginAdmin(app);
 
     const created = await request(app)
@@ -471,7 +477,8 @@ describe('operasi admin: karya, penilaian, operasi massal', () => {
   });
 
   it('data lama tanpa tautan tetap tampil di publik & admin, lalu dapat dilengkapi lewat edit', async () => {
-    const { app, db } = await createTestContext();
+    const { app, db, repo } = await createTestContext();
+    repo.setPublicGalleryEnabled(true);
     const { cookie } = await loginAdmin(app);
     insertSubmission(db, { id: 'sub-lama', githubUrl: null, deploymentUrl: null });
 
@@ -554,7 +561,8 @@ describe('operasi admin: karya, penilaian, operasi massal', () => {
   });
 
   it('endpoint demo lama (hide/restore/restore-all/reset) sudah tidak tersedia', async () => {
-    const { app, db } = await createTestContext();
+    const { app, db, repo } = await createTestContext();
+    repo.setPublicGalleryEnabled(true);
     const { cookie } = await loginAdmin(app);
     insertSubmission(db, { id: 'sub-1' });
 

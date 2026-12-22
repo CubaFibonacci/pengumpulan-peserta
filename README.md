@@ -197,7 +197,7 @@ web-padeco/
 │  │  └─ security.js           # CORS allowlist + credentials, origin guard CSRF, rate limiter login
 │  ├─ routes/
 │  │  ├─ auth.js               # POST /api/auth/login, POST /api/auth/logout, GET /api/auth/me
-│  │  ├─ public.js             # Endpoint publik: status (batas waktu), submissions, scores, penilaian publik, health
+│  │  ├─ public.js             # Endpoint publik: status (batas waktu + galeri), submissions, scores, penilaian publik, health
 │  │  ├─ penilaian.js          # POST/PUT /api/penilaian/:submissionId (wajib admin)
 │  │  └─ admin.js              # /api/admin/* (seluruhnya wajib login + role admin)
 │  ├─ scripts/
@@ -215,6 +215,7 @@ web-padeco/
 │     ├─ security.test.js      # CORS, CSRF origin guard, helmet, 401 endpoint sensitif, sanitasi XSS
 │     ├─ works.test.js         # CRUD karya + tautan, penilaian 5 kriteria, cascade
 │     ├─ deadline.test.js      # Penutupan otomatis setelah batas waktu (403) + GET /api/status
+│     ├─ gallery.test.js       # Visibilitas galeri publik (default tersembunyi) + toggle admin
 │     ├─ links.test.js         # Validasi & normalisasi tautan GitHub/deployment
 │     ├─ seed.test.js          # Seed hanya akun admin + migrasi DB lama (hapus baris demo)
 │     └─ helpers.js            # Helper tes: DB in-memory + app Express
@@ -228,6 +229,7 @@ web-padeco/
 │  │  ├─ AdminScoring.jsx         # Halaman penilaian: statistik, filter, leaderboard, tabel/kartu
 │  │  ├─ AdminScoringModal.jsx    # Modal penilaian 5 kriteria (slider + angka) + catatan
 │  │  ├─ AdminSettings.jsx        # Info acara & akun, ekspor JSON (dengan tautan)/CSV, hapus semua karya
+│  │  ├─ GalleryVisibilityPanel.jsx # Toggle tampilkan/sembunyikan galeri publik + dialog konfirmasi
 │  │  ├─ ConfirmDialog.jsx        # Dialog konfirmasi aksi penting (dengan animasi keluar)
 │  │  ├─ adminAnalytics.js        # Statistik, deret 7 hari, peringkat institusi (+ test)
 │  │  ├─ adminAnalytics.test.js
@@ -438,12 +440,12 @@ Semua respons sukses berbentuk `{ data }` (kecuali auth `{ user }`, logout `{ me
 | Method | Path | Keterangan |
 | --- | --- | --- |
 | `GET` | `/api/health` | `{ status: 'ok' }`. |
-| `GET` | `/api/status` | Status batas pengumpulan: `{ data: { isClosed, deadline, deadlineLabel, serverTime } }`. Dipakai frontend agar sinkron dengan jam server. |
-| `GET` | `/api/submissions` | Daftar karya di galeri beserta `githubUrl` & `deploymentUrl` (kolom internal tidak dikirim). Tetap dapat diakses setelah pengumpulan ditutup. |
-| `GET` | `/api/submissions/:id` | Detail satu karya tampil (termasuk `githubUrl` & `deploymentUrl`); 404 bila tidak ada. |
-| `POST` | `/api/submissions` | Kirim karya baru dari formulir publik. Body `{ members, institution, youtubeUrl, githubUrl, deploymentUrl }` (alias snake_case `github_url`/`deployment_url` diterima). Sukses 201 `{ data }`; validasi gagal 422 `{ error, fieldErrors }`; **setelah `SUBMISSION_DEADLINE` terlewat → 403 `{ error, code: 'SUBMISSION_CLOSED', isClosed, deadline }`**; body > 32 KB → 413. |
-| `GET` | `/api/scores` | Seluruh penilaian untuk karya yang tampil. |
-| `GET` | `/api/submissions/:id/penilaian` | Detail penilaian satu karya tampil (`{ data: null }` bila belum dinilai); 404 bila karya tidak ada. |
+| `GET` | `/api/status` | Status batas pengumpulan + galeri: `{ data: { isClosed, deadline, deadlineLabel, serverTime, galleryPublished } }`. Dipakai frontend agar sinkron dengan jam server dan status galeri publik. |
+| `GET` | `/api/submissions` | Selama `public_gallery_enabled = 'false'` (default): `{ data: [], galleryPublished: false, count }` tanpa data peserta/tautan. Setelah dipublikasikan admin: `{ data: [...], galleryPublished: true, count }` berisi karya beserta `githubUrl` & `deploymentUrl` (kolom internal tidak dikirim). Tetap dapat diakses setelah pengumpulan ditutup. |
+| `GET` | `/api/submissions/:id` | Detail satu karya tampil (termasuk `githubUrl` & `deploymentUrl`); 404 bila tidak ada atau galeri sedang disembunyikan. |
+| `POST` | `/api/submissions` | Kirim karya baru dari formulir publik. Body `{ members, institution, youtubeUrl, githubUrl, deploymentUrl }` (alias snake_case `github_url`/`deployment_url` diterima). Sukses 201 `{ data, galleryPublished }`; validasi gagal 422 `{ error, fieldErrors }`; **setelah `SUBMISSION_DEADLINE` terlewat → 403 `{ error, code: 'SUBMISSION_CLOSED', isClosed, deadline }`**; body > 32 KB → 413. Karya baru tidak tampil di galeri publik selama galeri disembunyikan. |
+| `GET` | `/api/scores` | Seluruh penilaian untuk karya yang tampil; `{ data: [], galleryPublished: false }` saat galeri disembunyikan. |
+| `GET` | `/api/submissions/:id/penilaian` | Detail penilaian satu karya tampil (`{ data: null }` bila belum dinilai); 404 bila karya tidak ada atau galeri sedang disembunyikan. |
 
 #### Penilaian (wajib login + role `admin`)
 
@@ -456,9 +458,11 @@ Semua respons sukses berbentuk `{ data }` (kecuali auth `{ user }`, logout `{ me
 
 | Method | Path | Keterangan |
 | --- | --- | --- |
-| `GET` | `/api/admin/submissions` | Seluruh karya (termasuk `githubUrl`/`deploymentUrl` + `updatedAt`). |
 | `GET` | `/api/admin/scores` | Semua penilaian juri. |
 | `GET` | `/api/admin/users` | Daftar akun internal (tanpa `password_hash`). |
+| `GET` | `/api/admin/settings/gallery` | Status visibilitas galeri publik: `{ data: { galleryPublished } }`. |
+| `PATCH` / `PUT` | `/api/admin/settings/gallery` | Ubah `public_gallery_enabled` di tabel `settings`. Body `{ enabled: true }` atau `{ enabled: false }`; 200 `{ data: { galleryPublished } }`; 422 bila nilai tidak valid. |
+| `GET` | `/api/admin/submissions` | Seluruh karya (termasuk `githubUrl`/`deploymentUrl` + `updatedAt`) — tidak terpengaruh status galeri publik. |
 | `POST` | `/api/admin/submissions` | Tambah karya dari dashboard (validasi sama dengan publik, termasuk tautan). 201 `{ data }`. |
 | `PUT` | `/api/admin/submissions/:id` | Edit karya peserta (termasuk tautan). 404 bila tidak ada; 422 bila tidak valid. |
 | `DELETE` | `/api/admin/submissions/:id` | Hapus permanen karya peserta (penilaiannya ikut terhapus via `ON DELETE CASCADE`). |
@@ -623,11 +627,12 @@ Nama berkas ekspor memakai tanggal WIB: `padeco-2026-karya-YYYY-MM-DD.csv` (CSV 
 - **Akun non-admin (`juri`).** Role `juri` disediakan untuk menguji otorisasi: login berhasil tetapi seluruh endpoint admin & penilaian menolak dengan 403, dan frontend mengakhiri sesi tersebut.
 - **Password hash bcrypt.** Cost default 12 (`BCRYPT_SALT_ROUNDS`, 10–15). Saat login dengan username tidak dikenal, server tetap menjalankan `bcrypt.compare` terhadap hash tiruan agar waktu respons tidak membocorkan keberadaan akun. Respons gagal selalu generik `"Username atau password salah."`.
 - **Data yang dikembalikan ke publik sudah disaring.** Endpoint publik hanya mengembalikan kolom publik karya (termasuk `githubUrl`/`deploymentUrl`) dan skor milik karya tampil, tanpa kolom internal seperti `scoredBy` atau `password_hash`. Data admin (`/api/admin/*`, `/api/auth/me`) hanya untuk role `admin` dan tidak pernah menyertakan `password_hash`.
+- **Galeri publik tersembunyi selama tahap penilaian.** Tabel `settings` (SQLite, permanen di volume) menyimpan `public_gallery_enabled` dengan default `'false'`. Selama `false`, `GET /api/submissions` hanya mengembalikan `{ data: [], galleryPublished: false, count }`, detail karya & penilaian publik membalas 404, dan `/api/scores` kosong — nama, video, serta tautan peserta tidak pernah dikirim ke publik. Admin tetap melihat semua karya di dashboard dan dapat menampilkan galeri lewat tombol **Tampilkan Galeri ke Publik** (dengan dialog konfirmasi) atau `PATCH /api/admin/settings/gallery`.
 - **Belum ada CAPTCHA atau moderasi otomatis.** Untuk acara publik berskala besar, pertimbangkan Cloudflare Turnstile di formulir kirim, rate limit tambahan untuk `POST /api/submissions`, dan backup berkala file SQLite (`data/padeco.db` beserta file `-wal`/`-shm` atau menggunakan `sqlite3 .backup`).
 - **Tenggat pengumpulan ditegakkan di server.** `SUBMISSION_DEADLINE` (default `2026-12-23T23:59:59+07:00`, offset WIB wajib) diperiksa di `POST /api/submissions`; setelah lewat, kiriman ditolak **403** dengan pesan jelas. Frontend membaca status resmi dari `GET /api/status` (bukan hanya jam perangkat), lalu mengganti formulir dengan pemberitahuan \"Pengumpulan Karya Telah Ditutup\". Galeri publik (`GET /api/submissions`) dan dashboard admin (termasuk tambah/edit/hapus karya) tetap berfungsi.
 - **Video YouTube** harus berstatus Publik atau Unlisted agar dapat diputar; video privat akan menampilkan thumbnail fallback dan iframe gagal memutar. Aplikasi tidak memanggil YouTube Data API sehingga tidak memerlukan API key.
 - **Penilaian juri bersifat publik setelah disimpan.** Skor lima kriteria, total, rata-rata, waktu penilaian, dan catatan juri ditampilkan di modal detail peserta yang dapat diakses siapa pun (termasuk lewat tautan `#peserta-slug`) dan ikut terekspor di JSON admin. Catatan juri dibersihkan dari HTML, tetapi pastikan juri tidak menulis data sensitif di catatan.
-- **Privasi data peserta:** nama dan asal sekolah ditampilkan publik di galeri dan modal detail peserta (termasuk tautan langsung yang dapat dibagikan). Sampaikan hal ini kepada peserta (sudah tercantum pada catatan di formulir).
+- **Privasi data peserta:** nama dan asal sekolah ditampilkan publik di galeri dan modal detail peserta (termasuk tautan langsung yang dapat dibagikan) setelah galeri dipublikasikan admin. Selama galeri disembunyikan, data tersebut tidak dikirim ke publik. Sampaikan hal ini kepada peserta (sudah tercantum pada catatan di formulir).
 - **`supabase/schema.sql` hanya referensi lama.** Backend aktif memakai SQLite (`server/db/schema.sql`); file Supabase tidak dipakai, tidak dijalankan, dan tidak dilengkapi autentikasi/RLS untuk alur admin baru. Jangan mencampur keduanya.
 
 ---

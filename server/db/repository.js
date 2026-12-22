@@ -138,8 +138,39 @@ export function createRepository(db) {
   }
 
   // --------------------------------------------------------------------------
+  //  Pengaturan aplikasi (settings)
+  // --------------------------------------------------------------------------
+  function getSetting(key) {
+    const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
+    return row ? row.value : null;
+  }
+
+  function setSetting(key, value) {
+    db.prepare(
+      `INSERT INTO settings (key, value)
+       VALUES (?, ?)
+       ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+    ).run(key, String(value));
+    return getSetting(key);
+  }
+
+  /** Status galeri publik; default tertutup bila baris pengaturan belum ada. */
+  function isPublicGalleryEnabled() {
+    return getSetting('public_gallery_enabled') === 'true';
+  }
+
+  function setPublicGalleryEnabled(enabled) {
+    setSetting('public_gallery_enabled', enabled ? 'true' : 'false');
+    return isPublicGalleryEnabled();
+  }
+
+  // --------------------------------------------------------------------------
   //  Karya (submissions)
   // --------------------------------------------------------------------------
+  function countSubmissions() {
+    return db.prepare('SELECT COUNT(*) AS total FROM submissions').get().total;
+  }
+
   function getSubmission(id) {
     const row = db.prepare('SELECT * FROM submissions WHERE id = ?').get(id);
     return row ? toAdminSubmission(row) : null;
@@ -278,6 +309,11 @@ export function createRepository(db) {
   }
 
   return {
+    // Pengaturan
+    getSetting,
+    setSetting,
+    isPublicGalleryEnabled,
+    setPublicGalleryEnabled,
     // Pengguna
     findUserByIdentifier,
     findUserById,
@@ -285,6 +321,7 @@ export function createRepository(db) {
     countUsers,
     createUser,
     // Karya
+    countSubmissions,
     listPublicSubmissions,
     getPublicSubmission,
     listAdminSubmissions,

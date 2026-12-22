@@ -3,29 +3,32 @@ import { APP_CONFIG } from '../config/app';
 import { InlineDeadlineStatus } from './Countdown';
 import { SubmissionForm } from './SubmissionForm';
 
-const STEPS = [
-  {
-    title: 'Siapkan video di YouTube',
-    description:
-      'Unggah karyamu ke YouTube, lalu atur visibilitas ke Publik atau Unlisted agar bisa dibuka juri dan peserta lain.',
-  },
-  {
-    title: 'Isi data singkat',
-    description:
-      'Tulis nama tim dan/atau anggota, asal sekolah atau instansi, lalu tempel tautan video YouTube, link repositori GitHub, dan link deployment/demo live karyamu.',
-  },
-  {
-    title: 'Kirim dan tampil di galeri',
-    description:
-      'Tekan Kirim Karya. Karyamu langsung masuk ke galeri publik dan bisa ditonton oleh semua peserta.',
-  },
-];
+function getSteps(galleryPublished) {
+  return [
+    {
+      title: 'Siapkan video di YouTube',
+      description:
+        'Unggah karyamu ke YouTube, lalu atur visibilitas ke Publik atau Unlisted agar bisa dibuka juri dan peserta lain.',
+    },
+    {
+      title: 'Isi data singkat',
+      description:
+        'Tulis nama tim dan/atau anggota, asal sekolah atau instansi, lalu tempel tautan video YouTube, link repositori GitHub, dan link deployment/demo live karyamu.',
+    },
+    {
+      title: galleryPublished ? 'Kirim dan tampil di galeri' : 'Kirim untuk dinilai panitia',
+      description: galleryPublished
+        ? 'Tekan Kirim Karya. Karyamu langsung masuk ke galeri publik dan bisa ditonton oleh semua peserta.'
+        : 'Tekan Kirim Karya. Karyamu diterima panitia dan akan ditampilkan di galeri publik setelah proses penilaian selesai.',
+    },
+  ];
+}
 
 /**
  * Pemberitahuan setelah batas waktu pengumpulan terlewat: formulir diganti dengan
  * kartu rapi bertuliskan "Pengumpulan Karya Telah Ditutup" + waktu penutupan.
  */
-function SubmissionClosedNotice({ deadlineLabel }) {
+function SubmissionClosedNotice({ deadlineLabel, galleryPublished = false }) {
   return (
     <div className="form-card submission-closed" role="status">
       <span className="submission-closed-badge" aria-hidden="true">
@@ -42,7 +45,9 @@ function SubmissionClosedNotice({ deadlineLabel }) {
         <span>Ditutup pada {deadlineLabel}</span>
       </div>
       <p className="submission-closed-note">
-        Karya yang sudah dikirim tetap dapat dilihat di galeri publik di bawah halaman ini.
+        {galleryPublished
+          ? 'Karya yang sudah dikirim tetap dapat dilihat di galeri publik di bawah halaman ini.'
+          : 'Galeri karya akan ditampilkan ke publik setelah proses penilaian selesai.'}
       </p>
     </div>
   );
@@ -58,7 +63,10 @@ export function SubmissionSection({
   isClosed = false,
   deadlineIso = APP_CONFIG.deadlineIso,
   deadlineLabel = APP_CONFIG.deadlineLabel,
+  galleryPublished = false,
 }) {
+  const steps = getSteps(galleryPublished);
+
   return (
     <section id="kumpulkan" className="submission-section" aria-labelledby="submission-title">
       <div className="dot-field submission-dots" aria-hidden="true" />
@@ -75,15 +83,19 @@ export function SubmissionSection({
             </h2>
           </div>
           <p className="section-lead max-w-[430px]">
-            Satu formulir, lima isian. Setelah dikirim, karyamu langsung tampil di galeri publik
-            dan bisa ditonton semua peserta.
+            {galleryPublished
+              ? 'Satu formulir, lima isian. Setelah dikirim, karyamu langsung tampil di galeri publik dan bisa ditonton semua peserta.'
+              : 'Satu formulir, lima isian. Karya yang dikirim akan diterima panitia dan dipublikasikan setelah tahap penilaian selesai.'}
           </p>
         </div>
 
         <div className="grid items-start gap-6 lg:grid-cols-[1.12fr_0.88fr] lg:gap-8">
           <div className="min-w-0" data-reveal>
             {isClosed ? (
-              <SubmissionClosedNotice deadlineLabel={deadlineLabel} />
+              <SubmissionClosedNotice
+                deadlineLabel={deadlineLabel}
+                galleryPublished={galleryPublished}
+              />
             ) : (
               <>
                 <div className="submission-deadline-banner" role="note">
@@ -92,7 +104,7 @@ export function SubmissionSection({
                     Batas pengumpulan: <strong>{deadlineLabel}</strong>
                   </span>
                 </div>
-                <SubmissionForm onSubmit={onCreate} />
+                <SubmissionForm onSubmit={onCreate} galleryPublished={galleryPublished} />
               </>
             )}
           </div>
@@ -126,7 +138,7 @@ export function SubmissionSection({
               </div>
 
               <ol className="aside-steps">
-                {STEPS.map((step, index) => (
+                {steps.map((step, index) => (
                   <li key={step.title} className="aside-step">
                     <span className="aside-step-num" aria-hidden="true">
                       0{index + 1}

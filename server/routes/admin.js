@@ -28,6 +28,48 @@ export function createAdminRouter({ repo, requireAuth, requireAdmin }) {
     return res.status(200).json({ data: repo.listUsers() });
   });
 
+  // --- Pengaturan galeri publik ---
+  function parseGalleryEnabled(body) {
+    const raw =
+      body && typeof body === 'object'
+        ? (body.enabled ??
+          body.galleryPublished ??
+          body.publicGalleryEnabled ??
+          body.public_gallery_enabled ??
+          body.value)
+        : undefined;
+
+    if (typeof raw === 'boolean') return raw;
+    if (typeof raw === 'string') {
+      const normalized = raw.trim().toLowerCase();
+      if (['true', '1', 'on', 'yes'].includes(normalized)) return true;
+      if (['false', '0', 'off', 'no'].includes(normalized)) return false;
+    }
+    return null;
+  }
+
+  function updateGallerySetting(req, res) {
+    const enabled = parseGalleryEnabled(req.body);
+    if (enabled === null) {
+      return res.status(422).json({
+        error: 'Nilai pengaturan galeri tidak valid. Kirim { "enabled": true } atau { "enabled": false }.',
+        fieldErrors: { enabled: 'Harus berupa boolean true atau false.' },
+      });
+    }
+
+    const galleryPublished = repo.setPublicGalleryEnabled(enabled);
+    return res.status(200).json({ data: { galleryPublished } });
+  }
+
+  router.get('/settings/gallery', (req, res) => {
+    return res.status(200).json({
+      data: { galleryPublished: repo.isPublicGalleryEnabled() },
+    });
+  });
+
+  router.patch('/settings/gallery', updateGallerySetting);
+  router.put('/settings/gallery', updateGallerySetting);
+
   // --- Tambah / edit / hapus karya peserta ---
   router.post('/submissions', (req, res) => {
     const { valid, errors, record } = validateSubmissionPayload(req.body);

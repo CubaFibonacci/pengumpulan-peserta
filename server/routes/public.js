@@ -14,16 +14,37 @@ import { getSubmissionStatus, isSubmissionClosed } from '../utils/deadline.js';
 export function createPublicRouter({ repo, config }) {
   const router = express.Router();
 
-  // Status publik batas pengumpulan. Dipakai frontend agar sinkron dengan jam
-  // server (bukan hanya jam perangkat peserta) dan tetap dapat dibaca setelah
-  // pengumpulan ditutup.
+  // Status publik batas pengumpulan + status galeri. Dipakai frontend agar
+  // sinkron dengan jam server (bukan hanya jam perangkat peserta) dan tetap
+  // dapat dibaca setelah pengumpulan ditutup.
   router.get('/status', (req, res) => {
-    return res.status(200).json({ data: getSubmissionStatus(config) });
+    return res.status(200).json({
+      data: {
+        ...getSubmissionStatus(config),
+        galleryPublished: repo.isPublicGalleryEnabled(),
+      },
+    });
   });
 
-  // Daftar karya untuk galeri publik (tetap bisa diakses meski pengumpulan ditutup).
+  // Daftar karya untuk galeri publik. Selama `public_gallery_enabled` bernilai
+  // 'false', daftar karya (nama, link YouTube/GitHub/deployment) tidak pernah
+  // dikirim ke publik — hanya jumlah karya masuk yang dikembalikan.
   router.get('/submissions', (req, res) => {
-    return res.status(200).json({ data: repo.listPublicSubmissions() });
+    const galleryPublished = repo.isPublicGalleryEnabled();
+    if (!galleryPublished) {
+      return res.status(200).json({
+        data: [],
+        galleryPublished: false,
+        count: repo.countSubmissions(),
+      });
+    }
+
+    const items = repo.listPublicSubmissions();
+    return res.status(200).json({
+      data: items,
+      galleryPublished: true,
+      count: items.length,
+    });
   });
 
   // Kirim karya baru dari formulir publik. Setelah batas waktu, pengumpulan
@@ -46,16 +67,28 @@ export function createPublicRouter({ repo, config }) {
 
     const created = repo.createSubmission(record);
     // Kembalikan bentuk publik yang bersih (tanpa flag internal admin).
-    return res.status(201).json({ data: repo.getPublicSubmission(created.id) });
+    return res.status(201).json({
+      data: repo.getPublicSubmission(created.id),
+      galleryPublished: repo.isPublicGalleryEnabled(),
+    });
   });
 
-  // Seluruh penilaian untuk karya yang tampil di galeri publik.
+  // Seluruh penilaian untuk karya yang tampil di galeri publik. Saat galeri
+  // disembunyikan, penilaian juga tidak dikirim ke publik.
   router.get('/scores', (req, res) => {
-    return res.status(200).json({ data: repo.listPublicScores() });
+    const galleryPublished = repo.isPublicGalleryEnabled();
+    if (!galleryPublished) {
+      return res.status(200).json({ data: [], galleryPublished: false });
+    }
+    return res.status(200).json({ data: repo.listPublicScores(), galleryPublished: true });
   });
 
   // Detail penilaian satu peserta (publik, hanya bila karyanya tampil).
   router.get('/submissions/:id/penilaian', (req, res) => {
+    if (!repo.isPublicGalleryEnabled()) {
+      return res.status(404).json({ error: 'Karya tidak ditemukan.' });
+    }
+
     const id = req.params.id;
     if (!isValidSubmissionId(id)) {
       return res.status(404).json({ error: 'Karya tidak ditemukan.' });
@@ -69,8 +102,12 @@ export function createPublicRouter({ repo, config }) {
     return res.status(200).json({ data: repo.getPublicScore(id) });
   });
 
-  // Detail satu karya publik.
+  // Detail satu karya publik (hanya tersedia bila galeri sudah dipublikasikan).
   router.get('/submissions/:id', (req, res) => {
+    if (!repo.isPublicGalleryEnabled()) {
+      return res.status(404).json({ error: 'Karya tidak ditemukan.' });
+    }
+
     const id = req.params.id;
     if (!isValidSubmissionId(id)) {
       return res.status(404).json({ error: 'Karya tidak ditemukan.' });

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   ChevronDown,
+  EyeOff,
   Info,
   LayoutGrid,
   List,
@@ -38,6 +39,7 @@ export function GallerySection({
   onRetry,
   onOpenParticipant,
   initialHighlightId = null,
+  galleryPublished = false,
 }) {
   const [query, setQuery] = useState('');
   const [sortBy, setSortBy] = useState('newest');
@@ -128,26 +130,41 @@ export function GallerySection({
               Jelajahi karya, temukan inspirasi.
             </h2>
             <p className="section-lead mt-4 max-w-[560px]">
-              Semua karya yang sudah dikumpulkan tampil di sini. Cari berdasarkan nama anggota,
-              tim, atau asal sekolah dan instansi.
+              {galleryPublished
+                ? 'Semua karya yang sudah dikumpulkan tampil di sini. Cari berdasarkan nama anggota, tim, atau asal sekolah dan instansi.'
+                : 'Hasil karya peserta akan ditampilkan ke publik setelah proses penilaian selesai.'}
             </p>
           </div>
 
-          <div className="gallery-summary">
-            <span className="gallery-summary-icon" aria-hidden="true">
-              <LayoutGrid size={19} strokeWidth={2.2} />
-            </span>
-            <div>
-              <p className="text-[10px] font-extrabold uppercase tracking-[0.15em] text-muted">
-                Galeri publik
-              </p>
-              <p className="mt-0.5 text-[15px] font-extrabold text-navy-950">
-                {padTwo(submissions.length)} karya · {padTwo(institutionCount)} institusi
-              </p>
+          {galleryPublished && (
+            <div className="gallery-summary">
+              <span className="gallery-summary-icon" aria-hidden="true">
+                <LayoutGrid size={19} strokeWidth={2.2} />
+              </span>
+              <div>
+                <p className="text-[10px] font-extrabold uppercase tracking-[0.15em] text-muted">
+                  Galeri publik
+                </p>
+                <p className="mt-0.5 text-[15px] font-extrabold text-navy-950">
+                  {padTwo(submissions.length)} karya · {padTwo(institutionCount)} institusi
+                </p>
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
+        {!galleryPublished && !isLoading && !loadError ? (
+          <div className="empty-state gallery-hidden-notice mt-7" role="status">
+            <span className="empty-icon" aria-hidden="true">
+              <EyeOff size={26} strokeWidth={2} />
+            </span>
+            <h3>Galeri Karya Sedang Disembunyikan</h3>
+            <p>
+              Hasil karya peserta akan ditampilkan ke publik setelah proses penilaian selesai.
+            </p>
+          </div>
+        ) : (
+          <>
         {/* Toolbar pencarian & pengurutan */}
         <div className="gallery-toolbar" data-reveal style={{ '--reveal-delay': '80ms' }}>
           <div className="gallery-search">
@@ -355,6 +372,8 @@ export function GallerySection({
               </span>
             </p>
           </div>
+        )}
+          </>
         )}
       </div>
     </section>

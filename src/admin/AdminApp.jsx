@@ -29,6 +29,7 @@ import { AdminScoringModal } from './AdminScoringModal';
 import { AdminSettings } from './AdminSettings';
 import { AdminSubmissionModal } from './AdminSubmissionModal';
 import { AdminSubmissions } from './AdminSubmissions';
+import { GalleryVisibilityPanel } from './GalleryVisibilityPanel';
 import { computeAdminStats } from './adminAnalytics';
 import { computeScoringStats } from './scoringFilters';
 import { useAdminSubmissions } from './useAdminSubmissions';
@@ -179,6 +180,8 @@ function AdminDashboard({ user, notify, onLogout, onSessionInvalid }) {
   const {
     submissions,
     scoresById,
+    galleryPublished,
+    isGalleryLoading,
     isLoading,
     loadError,
     refresh,
@@ -187,6 +190,7 @@ function AdminDashboard({ user, notify, onLogout, onSessionInvalid }) {
     removeSubmission,
     clearParticipants,
     saveScore,
+    changeGalleryPublished,
   } = useAdminSubmissions({ onAuthError: onSessionInvalid });
 
   const stats = useMemo(() => computeAdminStats(submissions), [submissions]);
@@ -324,6 +328,32 @@ function AdminDashboard({ user, notify, onLogout, onSessionInvalid }) {
     [removeSubmission, notify],
   );
 
+  const handleGalleryVisibilityChange = useCallback(
+    async (enabled) => {
+      try {
+        const result = await changeGalleryPublished(enabled);
+        notify({
+          title: result.galleryPublished
+            ? 'Galeri publik ditampilkan'
+            : 'Galeri publik disembunyikan',
+          message: result.galleryPublished
+            ? 'Seluruh karya peserta sekarang dapat dilihat publik di halaman utama.'
+            : 'Karya peserta disembunyikan sementara dari publik dan tetap dapat diakses di dashboard admin.',
+        });
+        return result;
+      } catch (error) {
+        if (isAuthError(error)) throw error;
+        notify({
+          variant: 'error',
+          title: 'Gagal mengubah status galeri',
+          message: getErrorMessage(error, 'Coba beberapa saat lagi.'),
+        });
+        throw error;
+      }
+    },
+    [changeGalleryPublished, notify],
+  );
+
   const handleClearParticipants = useCallback(async () => {
     try {
       const result = await clearParticipants();
@@ -428,6 +458,13 @@ function AdminDashboard({ user, notify, onLogout, onSessionInvalid }) {
         </header>
 
         <main id="adm-konten" className="adm-content" tabIndex={-1}>
+          <GalleryVisibilityPanel
+            galleryPublished={galleryPublished}
+            isLoading={isGalleryLoading}
+            workCount={stats.totalWorks}
+            onChange={handleGalleryVisibilityChange}
+          />
+
           {page === 'ringkasan' && (
             <AdminOverview
               submissions={submissions}

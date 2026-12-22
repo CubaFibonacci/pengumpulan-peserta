@@ -3,7 +3,7 @@ import { HeroCountdown } from './Countdown';
 import { HeroShowcase } from './HeroShowcase';
 import { padTwo } from '../utils/format';
 
-export function Hero({ stats, deadlineIso, deadlineLabel }) {
+export function Hero({ stats, deadlineIso, deadlineLabel, galleryPublished = false }) {
   return (
     <section id="beranda" className="hero-section texture-grain" aria-labelledby="hero-title">
       <div className="hero-glow" aria-hidden="true" />
@@ -45,9 +45,9 @@ export function Hero({ stats, deadlineIso, deadlineLabel }) {
               className="hero-lead hero-rise"
               style={{ '--delay': '160ms' }}
             >
-              Sudah selesai berkarya? Kumpulkan tautan video karyamu di sini. Cukup isi nama
-              tim atau anggota, asal sekolah/instansi, dan link YouTube — karyamu langsung
-              tampil di galeri publik untuk dilihat semua peserta.
+              {galleryPublished
+                ? 'Sudah selesai berkarya? Kumpulkan tautan video karyamu di sini. Cukup isi nama tim atau anggota, asal sekolah/instansi, dan link YouTube — karyamu langsung tampil di galeri publik untuk dilihat semua peserta.'
+                : 'Sudah selesai berkarya? Kumpulkan tautan video karyamu di sini. Cukup isi nama tim atau anggota, asal sekolah/instansi, dan link YouTube — hasil karya akan dipublikasikan setelah tahap penilaian selesai.'}
             </p>
 
             <div className="hero-rise mt-7 flex flex-col gap-3 sm:flex-row sm:items-center" style={{ '--delay': '240ms' }}>
@@ -91,7 +91,9 @@ export function Hero({ stats, deadlineIso, deadlineLabel }) {
               Galeri publik
             </p>
             <p className="mt-2 max-w-[230px] text-sm font-medium leading-relaxed text-muted">
-              Angka ini diperbarui otomatis setiap ada karya baru yang dikirim.
+              {galleryPublished
+                ? 'Angka ini diperbarui otomatis setiap ada karya baru yang dikirim.'
+                : 'Galeri karya disembunyikan sementara selama tahap penilaian berlangsung.'}
             </p>
           </div>
 
@@ -110,7 +112,9 @@ export function Hero({ stats, deadlineIso, deadlineLabel }) {
                 <Building2 size={19} strokeWidth={2.1} />
               </span>
               <div>
-                <p className="stat-value">{padTwo(stats.totalInstitutions)}</p>
+                <p className="stat-value">
+                  {galleryPublished ? padTwo(stats.totalInstitutions) : '—'}
+                </p>
                 <p className="stat-label">Institusi terlibat</p>
               </div>
             </div>
@@ -119,7 +123,7 @@ export function Hero({ stats, deadlineIso, deadlineLabel }) {
                 <Users size={19} strokeWidth={2.1} />
               </span>
               <div>
-                <p className="stat-value">{padTwo(stats.totalNames)}</p>
+                <p className="stat-value">{galleryPublished ? padTwo(stats.totalNames) : '—'}</p>
                 <p className="stat-label">Nama terdaftar</p>
               </div>
             </div>

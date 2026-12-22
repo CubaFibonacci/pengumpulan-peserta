@@ -2138,6 +2138,19 @@
   line-height: 1.7;
 }
 
+.gallery-hidden-notice {
+  border-style: solid;
+  border-color: rgba(10, 29, 75, 0.09);
+  background:
+    radial-gradient(circle at 50% 0%, rgba(220, 229, 251, 0.6), transparent 62%),
+    rgba(255, 255, 255, 0.82);
+  box-shadow: var(--shadow-soft);
+}
+
+.gallery-hidden-notice .empty-icon {
+  background-color: var(--color-navy-800);
+}
+
 .gallery-note {
   display: inline-flex;
   align-items: flex-start;

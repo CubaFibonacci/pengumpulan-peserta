@@ -7,6 +7,8 @@ import {
   clearUserSubmissions,
   createSubmission,
   deleteSubmission,
+  fetchGallerySettings,
+  fetchPublicGallery,
   fetchPublicScore,
   fetchServerStatus,
   listAdminScoreRecords,
@@ -15,6 +17,7 @@ import {
   listSubmissions,
   saveScoreRecord,
   sortByNewest,
+  updateGalleryPublished,
   updateSubmission,
 } from './submissionService';
 
@@ -87,6 +90,27 @@ describe('submissionService — API client', () => {
       url: '/api/status',
       init: { method: 'GET', credentials: 'include' },
     });
+  });
+
+  it('fetchPublicGallery membaca status galeri dan tidak menampilkan daftar saat disembunyikan', async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ data: [], galleryPublished: false, count: 7 }),
+    );
+    await expect(fetchPublicGallery()).resolves.toEqual({
+      submissions: [],
+      galleryPublished: false,
+      count: 7,
+    });
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ data: [{ id: 'sub-1' }], galleryPublished: true, count: 1 }),
+    );
+    await expect(fetchPublicGallery()).resolves.toEqual({
+      submissions: [{ id: 'sub-1' }],
+      galleryPublished: true,
+      count: 1,
+    });
+    expect(lastCall()).toMatchObject({ url: '/api/submissions', init: { method: 'GET' } });
   });
 
   it('createSubmission mengirim POST /api/submissions dan mengembalikan karya tersimpan', async () => {
@@ -225,6 +249,21 @@ describe('submissionService — API client', () => {
       url: '/api/admin/participants',
       init: { method: 'DELETE' },
     });
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ data: { galleryPublished: true } }));
+    await expect(fetchGallerySettings()).resolves.toEqual({ galleryPublished: true });
+    expect(lastCall()).toMatchObject({
+      url: '/api/admin/settings/gallery',
+      init: { method: 'GET' },
+    });
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ data: { galleryPublished: false } }));
+    await expect(updateGalleryPublished(false)).resolves.toEqual({ galleryPublished: false });
+    expect(lastCall()).toMatchObject({
+      url: '/api/admin/settings/gallery',
+      init: { method: 'PATCH' },
+    });
+    expect(JSON.parse(lastCall().init.body)).toEqual({ enabled: false });
 
     await fetchPublicScore('sub-1');
     expect(lastCall()).toMatchObject({

@@ -79,7 +79,7 @@ function getFieldError(field, values) {
  *   }) => Promise<object>
  * }} props
  */
-export function SubmissionForm({ onSubmit }) {
+export function SubmissionForm({ onSubmit, galleryPublished = false }) {
   const [values, setValues] = useState(INITIAL_VALUES);
   const [touched, setTouched] = useState({});
   const [errors, setErrors] = useState({});
@@ -534,8 +534,9 @@ export function SubmissionForm({ onSubmit }) {
         <p className="flex max-w-[310px] items-start gap-2 text-xs font-medium leading-relaxed text-muted">
           <Info size={15} strokeWidth={2.2} className="mt-0.5 shrink-0 text-navy-700" aria-hidden="true" />
           <span>
-            Karya yang dikirim akan tampil publik di galeri. Periksa kembali tautan sebelum
-            mengirim.
+            {galleryPublished
+              ? 'Karya yang dikirim akan tampil publik di galeri. Periksa kembali tautan sebelum mengirim.'
+              : 'Karya yang dikirim diterima panitia dan dipublikasikan setelah penilaian selesai. Periksa kembali tautan sebelum mengirim.'}
           </span>
         </p>
 

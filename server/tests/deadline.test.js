@@ -72,9 +72,10 @@ describe('POST /api/submissions — penutupan otomatis setelah deadline', () => 
   });
 
   it('tetap menerima kiriman karya sebelum deadline', async () => {
-    const { app } = await createTestContext({
+    const { app, repo } = await createTestContext({
       configOverrides: { SUBMISSION_DEADLINE: FUTURE_DEADLINE },
     });
+    repo.setPublicGalleryEnabled(true);
 
     const res = await request(app).post('/api/submissions').send(VALID_SUBMISSION_PAYLOAD);
     expect(res.status).toBe(201);
@@ -87,10 +88,11 @@ describe('POST /api/submissions — penutupan otomatis setelah deadline', () => 
 
 describe('akses tetap berjalan meski pengumpulan ditutup', () => {
   it('galeri publik, login admin, dan operasi tulis admin tetap berfungsi', async () => {
-    const { app, db } = await createTestContext({
+    const { app, db, repo } = await createTestContext({
       configOverrides: { SUBMISSION_DEADLINE: PAST_DEADLINE },
     });
     insertSubmission(db, { id: 'sub-1' });
+    repo.setPublicGalleryEnabled(true);
 
     // Galeri publik tetap dapat dibaca.
     const list = await request(app).get('/api/submissions');

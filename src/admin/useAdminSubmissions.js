@@ -4,9 +4,11 @@ import {
   addAdminSubmission,
   clearUserSubmissions,
   deleteSubmission,
+  fetchGallerySettings,
   listAdminScoreRecords,
   listAdminSubmissions,
   saveScoreRecord,
+  updateGalleryPublished,
   updateSubmission,
 } from '../services/submissionService';
 
@@ -33,7 +35,9 @@ function toScoreMap(records) {
 export function useAdminSubmissions({ onAuthError } = {}) {
   const [submissions, setSubmissions] = useState([]);
   const [scoresById, setScoresById] = useState({});
+  const [galleryPublished, setGalleryPublished] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [isGalleryLoading, setIsGalleryLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
   const requestIdRef = useRef(0);
   const onAuthErrorRef = useRef(onAuthError);
@@ -54,13 +58,15 @@ export function useAdminSubmissions({ onAuthError } = {}) {
     requestIdRef.current = requestId;
 
     try {
-      const [data, scoreRecords] = await Promise.all([
+      const [data, scoreRecords, gallery] = await Promise.all([
         listAdminSubmissions(),
         listAdminScoreRecords(),
+        fetchGallerySettings(),
       ]);
       if (requestIdRef.current !== requestId) return data;
       setSubmissions(data);
       setScoresById(toScoreMap(scoreRecords));
+      setGalleryPublished(gallery.galleryPublished);
       setLoadError(null);
       return data;
     } catch (error) {
@@ -81,11 +87,13 @@ export function useAdminSubmissions({ onAuthError } = {}) {
   useEffect(() => {
     let cancelled = false;
 
-    Promise.all([listAdminSubmissions(), listAdminScoreRecords()])
-      .then(([data, scoreRecords]) => {
+    Promise.all([listAdminSubmissions(), listAdminScoreRecords(), fetchGallerySettings()])
+      .then(([data, scoreRecords, gallery]) => {
         if (cancelled) return;
         setSubmissions(data);
         setScoresById(toScoreMap(scoreRecords));
+        setGalleryPublished(gallery.galleryPublished);
+        setIsGalleryLoading(false);
         setLoadError(null);
         setIsLoading(false);
       })
@@ -97,6 +105,7 @@ export function useAdminSubmissions({ onAuthError } = {}) {
         } else {
           setLoadError(null);
         }
+        setIsGalleryLoading(false);
         setIsLoading(false);
       });
 
@@ -162,9 +171,20 @@ export function useAdminSubmissions({ onAuthError } = {}) {
     [refresh, runMutation],
   );
 
+  const changeGalleryPublished = useCallback(
+    async (enabled) => {
+      const result = await runMutation(() => updateGalleryPublished(enabled));
+      setGalleryPublished(result.galleryPublished);
+      return result;
+    },
+    [runMutation],
+  );
+
   return {
     submissions,
     scoresById,
+    galleryPublished,
+    isGalleryLoading,
     isLoading,
     loadError,
     refresh,
@@ -173,5 +193,6 @@ export function useAdminSubmissions({ onAuthError } = {}) {
     removeSubmission,
     clearParticipants,
     saveScore,
+    changeGalleryPublished,
   };
 }

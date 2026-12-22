@@ -28,7 +28,13 @@ function replaceLocationHash(hash) {
 export default function App() {
   const { submissions, scoresById, isLoading, loadError, stats, addSubmission, refresh } =
     useSubmissions();
-  const { isClosed, deadline, deadlineLabel } = useSubmissionStatus();
+  const {
+    isClosed,
+    deadline,
+    deadlineLabel,
+    galleryPublished,
+    isLoading: isStatusLoading,
+  } = useSubmissionStatus();
   const [toast, setToast] = useState(null);
   const [galleryFocus, setGalleryFocus] = useState({ key: 0, highlightId: null });
   const [activeParticipantId, setActiveParticipantId] = useState(null);
@@ -86,24 +92,33 @@ export default function App() {
 
   const handleCreateSubmission = useCallback(
     async (payload) => {
-      const created = await addSubmission(payload);
+      const created = await addSubmission(payload, { galleryPublished });
 
-      setToast({
-        id: created.id,
-        title: 'Karya berhasil dikirim!',
-        message: 'Karyamu sudah tampil di galeri publik PADECO 2026.',
-        actionLabel: 'Lihat karya',
-        onAction: () => {
-          setGalleryFocus((previous) => ({
-            key: previous.key + 1,
-            highlightId: created.id,
-          }));
-        },
-      });
+      if (galleryPublished) {
+        setToast({
+          id: created.id,
+          title: 'Karya berhasil dikirim!',
+          message: 'Karyamu sudah tampil di galeri publik PADECO 2026.',
+          actionLabel: 'Lihat karya',
+          onAction: () => {
+            setGalleryFocus((previous) => ({
+              key: previous.key + 1,
+              highlightId: created.id,
+            }));
+          },
+        });
+      } else {
+        setToast({
+          id: created.id,
+          title: 'Karya berhasil dikumpulkan!',
+          message:
+            'Karya berhasil dikumpulkan dan telah diterima panitia. Hasil karya akan dipublikasikan setelah tahap penilaian selesai.',
+        });
+      }
 
       return created;
     },
-    [addSubmission],
+    [addSubmission, galleryPublished],
   );
 
   return (
@@ -115,23 +130,30 @@ export default function App() {
       <Header />
 
       <main id="konten" tabIndex={-1}>
-        <Hero stats={stats} deadlineIso={deadline} deadlineLabel={deadlineLabel} />
+        <Hero
+          stats={stats}
+          deadlineIso={deadline}
+          deadlineLabel={deadlineLabel}
+          galleryPublished={galleryPublished}
+        />
         <Marquee />
         <SubmissionSection
           onCreate={handleCreateSubmission}
           isClosed={isClosed}
           deadlineIso={deadline}
           deadlineLabel={deadlineLabel}
+          galleryPublished={galleryPublished}
         />
         <GallerySection
           key={galleryFocus.key}
           submissions={submissions}
           scoresById={scoresById}
-          isLoading={isLoading}
+          isLoading={isLoading || isStatusLoading}
           loadError={loadError}
           onRetry={refresh}
           onOpenParticipant={openParticipant}
           initialHighlightId={galleryFocus.highlightId}
+          galleryPublished={galleryPublished}
         />
       </main>
 

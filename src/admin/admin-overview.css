@@ -710,3 +710,132 @@
     animation: none;
   }
 }
+
+/* --------------------------------------------------------------------------
+   Panel visibilitas galeri publik di bagian atas dashboard
+   -------------------------------------------------------------------------- */
+
+.adm-gallery-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.15rem 1.25rem;
+  border: 1px solid rgba(10, 29, 75, 0.1);
+  border-radius: 1.5rem;
+  background-color: #fff;
+  box-shadow: 0 18px 40px -34px rgba(10, 29, 75, 0.5);
+}
+
+@media (min-width: 900px) {
+  .adm-gallery-panel {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.5rem;
+  }
+}
+
+.adm-gallery-panel.is-hidden {
+  border-color: rgba(180, 35, 24, 0.16);
+  background: linear-gradient(135deg, #fffaf8 0%, #ffffff 62%);
+}
+
+.adm-gallery-panel.is-published {
+  border-color: rgba(10, 29, 75, 0.12);
+  background: linear-gradient(135deg, #f4f8ff 0%, #ffffff 62%);
+}
+
+.adm-gallery-panel-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9rem;
+  min-width: 0;
+}
+
+.adm-gallery-panel-icon {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex-shrink: 0;
+  border-radius: 1rem;
+  background-color: var(--color-navy-900);
+  color: var(--color-cream);
+}
+
+.adm-gallery-panel.is-hidden .adm-gallery-panel-icon {
+  background-color: #fef3f2;
+  color: #b42318;
+}
+
+.adm-gallery-panel-text {
+  min-width: 0;
+}
+
+.adm-gallery-panel-eyebrow {
+  color: var(--color-navy-700);
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+
+.adm-gallery-panel-title {
+  margin-top: 0.25rem;
+  color: var(--color-navy-950);
+  font-size: 1.02rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.adm-gallery-panel-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.45rem;
+  color: var(--color-muted);
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.adm-gallery-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.22rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.adm-gallery-badge.is-published {
+  background-color: #e8f7ee;
+  color: #11683a;
+}
+
+.adm-gallery-badge.is-hidden {
+  background-color: #fef3f2;
+  color: #b42318;
+}
+
+.adm-gallery-panel-desc {
+  margin-top: 0.4rem;
+  max-width: 58rem;
+  color: var(--color-muted);
+  font-size: 0.73rem;
+  font-weight: 500;
+  line-height: 1.65;
+}
+
+.adm-gallery-toggle-btn {
+  flex-shrink: 0;
+  align-self: flex-start;
+}
+
+@media (min-width: 900px) {
+  .adm-gallery-toggle-btn {
+    align-self: center;
+  }
+}

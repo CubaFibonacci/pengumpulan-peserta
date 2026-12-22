@@ -86,20 +86,41 @@ function submissionPath(id) {
 // ---------------------------------------------------------------------------
 
 /**
- * Mengambil karya yang tampil di galeri publik, terbaru lebih dulu.
- * @returns {Promise<Array<object>>}
+ * Mengambil status galeri publik beserta daftar karyanya (`GET /api/submissions`).
+ * Saat galeri disembunyikan, server hanya mengirim `submissions: []` dan
+ * `count` (jumlah karya masuk) tanpa data peserta maupun tautan.
+ *
+ * @param {{ signal?: AbortSignal }} [options]
+ * @returns {Promise<{ submissions: Array<object>, galleryPublished: boolean, count: number }>}
  */
-export async function listSubmissions() {
-  return unwrapList(await apiRequest('/api/submissions'));
+export async function fetchPublicGallery({ signal } = {}) {
+  const payload = await apiRequest('/api/submissions', { signal });
+  const data = unwrapData(payload);
+  const submissions = Array.isArray(data) ? data : [];
+  return {
+    submissions,
+    galleryPublished: payload?.galleryPublished === true,
+    count: Number.isFinite(Number(payload?.count)) ? Number(payload.count) : submissions.length,
+  };
 }
 
 /**
- * Status publik batas pengumpulan karya (`GET /api/status`).
+ * Mengambil karya yang tampil di galeri publik, terbaru lebih dulu.
+ * Mengembalikan array kosong saat galeri disembunyikan dari publik.
+ * @returns {Promise<Array<object>>}
+ */
+export async function listSubmissions() {
+  const { submissions } = await fetchPublicGallery();
+  return submissions;
+}
+
+/**
+ * Status publik batas pengumpulan karya + status galeri (`GET /api/status`).
  * Dipakai agar tampilan formulir sinkron dengan jam server, bukan hanya jam
  * perangkat peserta.
  *
  * @param {{ signal?: AbortSignal }} [options]
- * @returns {Promise<{ isClosed: boolean, deadline: string, deadlineLabel: string, serverTime?: string } | null>}
+ * @returns {Promise<{ isClosed: boolean, deadline: string, deadlineLabel: string, serverTime?: string, galleryPublished?: boolean } | null>}
  */
 export async function fetchServerStatus({ signal } = {}) {
   return unwrapData(await apiRequest('/api/status', { signal }));
@@ -165,6 +186,30 @@ export async function listAdminSubmissions() {
  */
 export async function listAdminScoreRecords() {
   return unwrapList(await apiRequest('/api/admin/scores'));
+}
+
+/**
+ * Status galeri publik untuk dashboard admin (`GET /api/admin/settings/gallery`).
+ * @returns {Promise<{ galleryPublished: boolean }>}
+ */
+export async function fetchGallerySettings() {
+  const data = unwrapData(await apiRequest('/api/admin/settings/gallery'));
+  return { galleryPublished: data?.galleryPublished === true };
+}
+
+/**
+ * Menampilkan / menyembunyikan galeri karya publik (khusus admin).
+ * @param {boolean} enabled
+ * @returns {Promise<{ galleryPublished: boolean }>}
+ */
+export async function updateGalleryPublished(enabled) {
+  const data = unwrapData(
+    await apiRequest('/api/admin/settings/gallery', {
+      method: 'PATCH',
+      body: { enabled: Boolean(enabled) },
+    }),
+  );
+  return { galleryPublished: data?.galleryPublished === true };
 }
 
 /**

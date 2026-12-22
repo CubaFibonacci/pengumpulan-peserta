@@ -47,3 +47,14 @@ CREATE TABLE IF NOT EXISTS scores (
 );
 
 CREATE INDEX IF NOT EXISTS idx_scores_updated_at ON scores (updated_at DESC);
+
+-- 4. Pengaturan aplikasi (key-value). Tersimpan permanen di database SQLite
+--    (mis. Railway Volume) sehingga status galeri publik bertahan setelah restart.
+--    `public_gallery_enabled` default 'false': karya peserta disembunyikan dari
+--    publik sampai admin mempublikasikannya setelah tahap penilaian selesai.
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+INSERT OR IGNORE INTO settings (key, value) VALUES ('public_gallery_enabled', 'false');

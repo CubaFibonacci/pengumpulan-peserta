@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   createSubmission,
+  fetchPublicGallery,
   listScoreRecords,
-  listSubmissions,
   sortByNewest,
 } from '../services/submissionService';
 import { normalizeSearchText } from '../utils/format';
@@ -22,19 +22,27 @@ function toScoreMap(records) {
 export function useSubmissions() {
   const [submissions, setSubmissions] = useState([]);
   const [scoresById, setScoresById] = useState({});
+  const [totalWorksCount, setTotalWorksCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
   const requestIdRef = useRef(0);
+
+  const loadGallery = useCallback(async ({ signal } = {}) => {
+    const gallery = await fetchPublicGallery({ signal });
+    const scoreRecords = gallery.galleryPublished ? await listScoreRecords() : [];
+    return { gallery, scoreRecords };
+  }, []);
 
   const refresh = useCallback(async () => {
     const requestId = requestIdRef.current + 1;
     requestIdRef.current = requestId;
 
     try {
-      const [data, scoreRecords] = await Promise.all([listSubmissions(), listScoreRecords()]);
+      const { gallery, scoreRecords } = await loadGallery();
       if (requestIdRef.current !== requestId) return;
-      setSubmissions(data);
+      setSubmissions(gallery.submissions);
       setScoresById(toScoreMap(scoreRecords));
+      setTotalWorksCount(gallery.count);
       setLoadError(null);
     } catch (error) {
       if (requestIdRef.current !== requestId) return;
@@ -43,22 +51,24 @@ export function useSubmissions() {
     } finally {
       if (requestIdRef.current === requestId) setIsLoading(false);
     }
-  }, []);
+  }, [loadGallery]);
 
   // Muat data awal dari API.
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
 
-    Promise.all([listSubmissions(), listScoreRecords()])
-      .then(([data, scoreRecords]) => {
+    loadGallery({ signal: controller.signal })
+      .then(({ gallery, scoreRecords }) => {
         if (cancelled) return;
-        setSubmissions(data);
+        setSubmissions(gallery.submissions);
         setScoresById(toScoreMap(scoreRecords));
+        setTotalWorksCount(gallery.count);
         setLoadError(null);
         setIsLoading(false);
       })
       .catch((error) => {
-        if (cancelled) return;
+        if (cancelled || error?.name === 'AbortError') return;
         console.error('[PADECO] Gagal memuat karya:', error);
         setLoadError('Daftar karya belum bisa dimuat. Coba muat ulang halaman.');
         setIsLoading(false);
@@ -66,16 +76,20 @@ export function useSubmissions() {
 
     return () => {
       cancelled = true;
+      controller.abort();
       // Abaikan respons refresh yang datang setelah komponen dilepas.
       requestIdRef.current += 1;
     };
-  }, []);
+  }, [loadGallery]);
 
-  const addSubmission = useCallback(async (payload) => {
+  const addSubmission = useCallback(async (payload, { galleryPublished = false } = {}) => {
     const created = await createSubmission(payload);
-    setSubmissions((previous) =>
-      sortByNewest([created, ...previous.filter((item) => item.id !== created.id)]),
-    );
+    setTotalWorksCount((previous) => previous + 1);
+    if (galleryPublished) {
+      setSubmissions((previous) =>
+        sortByNewest([created, ...previous.filter((item) => item.id !== created.id)]),
+      );
+    }
     return created;
   }, []);
 
@@ -85,11 +99,11 @@ export function useSubmissions() {
     );
 
     return {
-      totalWorks: submissions.length,
+      totalWorks: totalWorksCount,
       totalInstitutions: institutions.size,
       totalNames: submissions.reduce((total, item) => total + item.members.length, 0),
     };
-  }, [submissions]);
+  }, [submissions, totalWorksCount]);
 
   return { submissions, scoresById, isLoading, loadError, stats, addSubmission, refresh };
 }
