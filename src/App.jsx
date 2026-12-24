@@ -46,9 +46,15 @@ export default function App() {
 
   const closeToast = useCallback(() => setToast(null), []);
 
+  const safeSubmissions = useMemo(
+    () => (Array.isArray(submissions) ? submissions : []),
+    [submissions],
+  );
+  const safeScoresById = scoresById && typeof scoresById === 'object' ? scoresById : {};
+
   const activeParticipant = useMemo(
-    () => submissions.find((item) => item.id === activeParticipantId) ?? null,
-    [submissions, activeParticipantId],
+    () => safeSubmissions.find((item) => item?.id === activeParticipantId) ?? null,
+    [safeSubmissions, activeParticipantId],
   );
 
   const openParticipant = useCallback(
@@ -56,12 +62,12 @@ export default function App() {
       if (!submission) return;
       setActiveParticipantId(submission.id);
 
-      const hash = buildParticipantHash(submission, submissions);
+      const hash = buildParticipantHash(submission, safeSubmissions);
       if (hash && window.location.hash !== hash) {
         replaceLocationHash(hash);
       }
     },
-    [submissions],
+    [safeSubmissions],
   );
 
   const closeParticipant = useCallback(() => {
@@ -129,7 +135,7 @@ export default function App() {
         Langsung ke konten utama
       </a>
 
-      <Header />
+      <Header leaderboardPublished={leaderboardPublished === true} />
 
       <main id="konten" tabIndex={-1}>
         <Hero
@@ -148,8 +154,8 @@ export default function App() {
         />
         <GallerySection
           key={galleryFocus.key}
-          submissions={submissions}
-          scoresById={scoresById}
+          submissions={safeSubmissions}
+          scoresById={safeScoresById}
           isLoading={isLoading || isStatusLoading}
           loadError={loadError}
           onRetry={refresh}
@@ -158,8 +164,8 @@ export default function App() {
           galleryPublished={galleryPublished}
         />
         <LeaderboardSection
-          published={leaderboardPublished}
-          submissions={submissions}
+          published={leaderboardPublished === true}
+          submissions={safeSubmissions}
           onOpenParticipant={openParticipant}
         />
       </main>
@@ -170,8 +176,8 @@ export default function App() {
         <ParticipantDetailModal
           key={activeParticipant.id}
           submission={activeParticipant}
-          score={scoresById[activeParticipant.id] ?? null}
-          submissions={submissions}
+          score={safeScoresById[activeParticipant.id] ?? null}
+          submissions={safeSubmissions}
           onClose={closeParticipant}
         />
       )}

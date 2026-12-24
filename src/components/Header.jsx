@@ -1,19 +1,27 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowUpRight, Clock, Menu, Sparkles, X } from 'lucide-react';
 import { APP_CONFIG } from '../config/app';
 
-const NAV_ITEMS = [
+const BASE_NAV_ITEMS = [
   { id: 'beranda', label: 'Beranda' },
   { id: 'kumpulkan', label: 'Kumpulkan Karya' },
   { id: 'galeri', label: 'Galeri Karya' },
 ];
 
-export function Header() {
+export function Header({ leaderboardPublished = false }) {
   const [isScrolled, setIsScrolled] = useState(false);
   const [scrollProgress, setScrollProgress] = useState(0);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [activeSection, setActiveSection] = useState('beranda');
+
+  const navItems = useMemo(
+    () =>
+      leaderboardPublished === true
+        ? [...BASE_NAV_ITEMS, { id: 'leaderboard', label: 'Leaderboard' }]
+        : BASE_NAV_ITEMS,
+    [leaderboardPublished],
+  );
 
   // Bayangan header, progress bar, dan penanda bagian aktif saat halaman digulir.
   useEffect(() => {
@@ -33,7 +41,7 @@ export function Header() {
       const probe = scrollTop + window.innerHeight * 0.38;
       let currentSection = 'beranda';
 
-      NAV_ITEMS.forEach((item) => {
+      navItems.forEach((item) => {
         const section = document.getElementById(item.id);
         if (!section) return;
         const sectionTop = section.getBoundingClientRect().top + scrollTop;
@@ -42,7 +50,7 @@ export function Header() {
 
       // Di dasar halaman, bagian terakhir tetap dianggap aktif.
       if (scrollableHeight > 0 && scrollTop >= scrollableHeight - 4) {
-        currentSection = NAV_ITEMS[NAV_ITEMS.length - 1].id;
+        currentSection = navItems[navItems.length - 1].id;
       }
 
       setActiveSection(currentSection);
@@ -63,7 +71,7 @@ export function Header() {
       window.removeEventListener('scroll', handleScroll);
       window.removeEventListener('resize', handleScroll);
     };
-  }, []);
+  }, [navItems]);
 
   // Tutup menu seluler dengan Escape atau saat layar melebar.
   useEffect(() => {
@@ -141,7 +149,7 @@ export function Header() {
             className="hidden items-center gap-1 rounded-full border border-navy-900/8 bg-white/60 p-1.5 shadow-[0_4px_16px_-12px_rgba(10,29,75,0.45)] backdrop-blur lg:flex"
             aria-label="Navigasi utama"
           >
-            {NAV_ITEMS.map((item) => {
+            {navItems.map((item) => {
               const isActive = activeSection === item.id;
               return (
                 <a
@@ -210,7 +218,7 @@ export function Header() {
                 Menu navigasi
               </p>
               <nav aria-label="Navigasi seluler" className="flex flex-col gap-1">
-                {NAV_ITEMS.map((item, index) => {
+                {navItems.map((item, index) => {
                   const isActive = activeSection === item.id;
                   return (
                     <a

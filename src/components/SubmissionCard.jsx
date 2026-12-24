@@ -35,13 +35,21 @@ export function SubmissionCard({
   onOpen,
   highlighted = false,
 }) {
-  const { members, institution, youtubeId, youtubeUrl, githubUrl, deploymentUrl, createdAt } =
-    submission;
-  const [primaryName, ...otherNames] = members;
+  const {
+    members: rawMembers,
+    institution = '',
+    youtubeId = '',
+    youtubeUrl = '',
+    githubUrl = null,
+    deploymentUrl = null,
+    createdAt,
+  } = submission ?? {};
+  const members = Array.isArray(rawMembers) ? rawMembers : [];
+  const [primaryName = 'Tanpa nama', ...otherNames] = members;
   const isNew = isWithinLastDay(createdAt);
-  const namesLabel = members.join(', ');
-  const finalScore = score ? calculateFinalScore(score.scores) : null;
-  const isDisqualified = submission.isDisqualified === true;
+  const namesLabel = members.length > 0 ? members.join(', ') : primaryName;
+  const finalScore = score?.scores ? calculateFinalScore(score.scores) : null;
+  const isDisqualified = submission?.isDisqualified === true;
 
   return (
     <article

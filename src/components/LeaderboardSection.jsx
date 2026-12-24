@@ -56,9 +56,11 @@ function scoreText(score) {
 }
 
 function PodiumCard({ entry, onOpen }) {
-  const lead = entry.leadName || entry.members?.[0] || 'Tanpa nama';
-  const membersLabel = Array.isArray(entry.members) ? entry.members.join(', ') : lead;
-  const rank = entry.rank;
+  if (!entry || typeof entry !== 'object') return null;
+  const members = Array.isArray(entry?.members) ? entry.members : [];
+  const lead = entry?.leadName || members[0] || 'Tanpa nama';
+  const membersLabel = members.length > 0 ? members.join(', ') : lead;
+  const rank = entry?.rank;
 
   return (
     <li className={`lb-podium-card ${rankTone(rank)}`}>
@@ -84,33 +86,35 @@ function PodiumCard({ entry, onOpen }) {
         </p>
       )}
 
-      <p className="lb-podium-inst" title={entry.institution || '—'}>
+      <p className="lb-podium-inst" title={entry?.institution || '—'}>
         <Building2 size={12} strokeWidth={2.2} aria-hidden="true" />
-        <span>{entry.institution || '—'}</span>
+        <span>{entry?.institution || '—'}</span>
       </p>
 
       <div className="lb-podium-score">
         <p className="lb-podium-score-label">Skor Final (Sesi 2)</p>
         <p className="lb-podium-score-value">
-          <strong>{scoreText(entry.finalScore)}</strong>
+          <strong>{scoreText(entry?.finalScore)}</strong>
           <span>/ 100</span>
         </p>
       </div>
 
       <div className="lb-podium-badge">
-        <StatusBadge status={entry.status} />
+        <StatusBadge status={entry?.status} />
       </div>
     </li>
   );
 }
 
 function LeaderboardRow({ entry, onOpen }) {
-  const lead = entry.leadName || entry.members?.[0] || 'Tanpa nama';
-  const membersLabel = Array.isArray(entry.members) ? entry.members.join(', ') : lead;
+  if (!entry || typeof entry !== 'object') return null;
+  const members = Array.isArray(entry?.members) ? entry.members : [];
+  const lead = entry?.leadName || members[0] || 'Tanpa nama';
+  const membersLabel = members.length > 0 ? members.join(', ') : lead;
 
   return (
     <li className="lb-row">
-      <RankBadge rank={entry.rank} />
+      <RankBadge rank={entry?.rank} />
 
       <div className="lb-row-main">
         {onOpen ? (
@@ -127,18 +131,18 @@ function LeaderboardRow({ entry, onOpen }) {
             {lead}
           </p>
         )}
-        <p className="lb-row-inst" title={entry.institution || '—'}>
+        <p className="lb-row-inst" title={entry?.institution || '—'}>
           <Building2 size={12} strokeWidth={2.2} aria-hidden="true" />
-          <span>{entry.institution || '—'}</span>
+          <span>{entry?.institution || '—'}</span>
         </p>
       </div>
 
       <div className="lb-row-meta">
         <span className="lb-row-score">
-          <strong>{scoreText(entry.finalScore)}</strong>
+          <strong>{scoreText(entry?.finalScore)}</strong>
           <span>/ 100</span>
         </span>
-        <StatusBadge status={entry.status} />
+        <StatusBadge status={entry?.status} />
       </div>
     </li>
   );
@@ -167,23 +171,25 @@ export function LeaderboardSection({
   onOpenParticipant,
   onRetry,
 }) {
-  const { entries, isLoading, loadError } = usePublicLeaderboard({ enabled: published });
+  const { entries, isLoading, loadError, retry } = usePublicLeaderboard({ enabled: published });
 
   if (!published) return null;
 
-  const list = Array.isArray(submissions) ? submissions : [];
+  const safeEntries = Array.isArray(entries) ? entries.filter(Boolean) : [];
+  const list = Array.isArray(submissions) ? submissions.filter(Boolean) : [];
+  const handleRetry = typeof onRetry === 'function' ? onRetry : retry;
   const canLink = typeof onOpenParticipant === 'function' && list.length > 0;
   const openEntry = canLink
     ? (entry) => {
-        const target = list.find((item) => item.id === entry.submissionId);
+        const target = list.find((item) => item?.id === entry?.submissionId);
         if (target) onOpenParticipant(target);
       }
     : null;
 
-  const ranked = entries.filter((entry) => typeof entry.rank === 'number' && entry.rank >= 1);
+  const ranked = safeEntries.filter((entry) => typeof entry?.rank === 'number' && entry.rank >= 1);
   const topEntries = ranked.slice(0, 5);
-  const topIds = new Set(topEntries.map((entry) => entry.submissionId));
-  const restEntries = entries.filter((entry) => !topIds.has(entry.submissionId));
+  const topIds = new Set(topEntries.map((entry) => entry?.submissionId));
+  const restEntries = safeEntries.filter((entry) => !topIds.has(entry?.submissionId));
 
   return (
     <section id="leaderboard" className="leaderboard-section" aria-labelledby="leaderboard-title">
@@ -210,7 +216,7 @@ export function LeaderboardSection({
             </span>
             <div>
               <p className="lb-head-badge-label">Total peserta</p>
-              <p className="lb-head-badge-value">{entries.length} karya</p>
+              <p className="lb-head-badge-value">{safeEntries.length} karya</p>
             </div>
           </div>
         </div>
@@ -227,14 +233,14 @@ export function LeaderboardSection({
             </span>
             <h3>Gagal memuat leaderboard</h3>
             <p>{loadError}</p>
-            {typeof onRetry === 'function' && (
-              <button type="button" className="btn btn-primary btn-compact" onClick={onRetry}>
+            {typeof handleRetry === 'function' && (
+              <button type="button" className="btn btn-primary btn-compact" onClick={handleRetry}>
                 <RefreshCw size={14} strokeWidth={2.4} aria-hidden="true" />
                 <span>Coba lagi</span>
               </button>
             )}
           </div>
-        ) : entries.length === 0 ? (
+        ) : safeEntries.length === 0 ? (
           <div className="lb-state" role="status">
             <span className="lb-state-icon" aria-hidden="true">
               <Inbox size={24} strokeWidth={2} />
@@ -252,8 +258,12 @@ export function LeaderboardSection({
                   Top 5 Peserta Terbaik
                 </h3>
                 <ol className="lb-podium">
-                  {topEntries.map((entry) => (
-                    <PodiumCard key={entry.submissionId} entry={entry} onOpen={openEntry} />
+                  {topEntries.map((entry, index) => (
+                    <PodiumCard
+                      key={entry?.submissionId || `top-${index}`}
+                      entry={entry}
+                      onOpen={openEntry}
+                    />
                   ))}
                 </ol>
               </div>
@@ -263,8 +273,12 @@ export function LeaderboardSection({
               <div className="lb-rest" data-reveal>
                 <h3 className="lb-rest-title">Peringkat Peserta Lainnya</h3>
                 <ul className="lb-list">
-                  {restEntries.map((entry) => (
-                    <LeaderboardRow key={entry.submissionId} entry={entry} onOpen={openEntry} />
+                  {restEntries.map((entry, index) => (
+                    <LeaderboardRow
+                      key={entry?.submissionId || `row-${index}`}
+                      entry={entry}
+                      onOpen={openEntry}
+                    />
                   ))}
                 </ul>
               </div>

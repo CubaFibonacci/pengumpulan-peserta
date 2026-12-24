@@ -31,13 +31,17 @@ export function useSubmissionStatus() {
 
     fetchServerStatus({ signal: controller.signal })
       .then((data) => {
-        if (controller.signal.aborted || !data) return;
+        if (controller.signal.aborted) return;
+        if (!data || typeof data !== 'object') {
+          setStatus((previous) => ({ ...previous, isLoading: false }));
+          return;
+        }
         setStatus({
-          isClosed: Boolean(data.isClosed),
-          deadline: data.deadline || FALLBACK.deadline,
-          deadlineLabel: data.deadlineLabel || FALLBACK.deadlineLabel,
-          galleryPublished: data.galleryPublished === true,
-          leaderboardPublished: data.leaderboardPublished === true,
+          isClosed: Boolean(data?.isClosed),
+          deadline: data?.deadline || FALLBACK.deadline,
+          deadlineLabel: data?.deadlineLabel || FALLBACK.deadlineLabel,
+          galleryPublished: data?.galleryPublished === true,
+          leaderboardPublished: data?.leaderboardPublished === true,
           isLoading: false,
         });
       })

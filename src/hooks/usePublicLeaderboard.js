@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { fetchPublicLeaderboard } from '../services/submissionService';
 
 /**
@@ -11,45 +11,63 @@ import { fetchPublicLeaderboard } from '../services/submissionService';
  *   agar halaman publik tidak memanggil endpoint yang belum perlu.
  * - Peserta berstatus **DIS** dikecualikan sepenuhnya oleh server (tidak pernah ikut peringkat).
  *
- * @param {{ enabled?: boolean, signal?: AbortSignal }} [options]
- * @returns {{ entries: Array<object>, leaderboardPublished: boolean, isLoading: boolean, loadError: string | null }}
+ * @param {{ enabled?: boolean }} [options]
+ * @returns {{ entries: Array<object>, leaderboardPublished: boolean, isLoading: boolean, loadError: string | null, retry: () => void }}
  */
 export function usePublicLeaderboard({ enabled = false } = {}) {
   const [entries, setEntries] = useState([]);
   const [leaderboardPublished, setLeaderboardPublished] = useState(false);
   const [loadError, setLoadError] = useState(null);
-  // Penanda apakah pengambilan data untuk `enabled` saat ini sudah selesai.
-  // `isLoading` diturunkan (bukan setState sinkron di dalam effect) agar aman.
-  const [hasLoaded, setHasLoaded] = useState(false);
-  const isLoading = enabled && !hasLoaded;
+  const [reloadTick, setReloadTick] = useState(0);
+  // Penanda permintaan mana yang sudah selesai; `isLoading` diturunkan (bukan
+  // setState sinkron di dalam effect) agar aman dan otomatis reset saat retry.
+  const [completedKey, setCompletedKey] = useState(null);
+  const requestKey = enabled ? `on-${reloadTick}` : null;
+  const isLoading = Boolean(enabled) && completedKey !== requestKey;
+
+  const retry = useCallback(() => {
+    setLoadError(null);
+    setReloadTick((tick) => tick + 1);
+  }, []);
 
   useEffect(() => {
     if (!enabled) return undefined;
 
     let cancelled = false;
     const controller = new AbortController();
+    const currentKey = `on-${reloadTick}`;
 
     fetchPublicLeaderboard({ signal: controller.signal })
       .then((result) => {
         if (cancelled) return;
-        setEntries(result.entries);
-        setLeaderboardPublished(result.leaderboardPublished);
+        const published = result?.leaderboardPublished === true;
+        const safeEntries =
+          published && Array.isArray(result?.entries) ? result.entries.filter(Boolean) : [];
+        setEntries(safeEntries);
+        setLeaderboardPublished(published);
         setLoadError(null);
       })
       .catch((error) => {
         if (cancelled || error?.name === 'AbortError') return;
         console.error('[PADECO] Gagal memuat leaderboard publik:', error);
+        setEntries([]);
         setLoadError('Leaderboard belum bisa dimuat. Coba muat ulang halaman.');
       })
       .finally(() => {
-        if (!cancelled) setHasLoaded(true);
+        if (!cancelled) setCompletedKey(currentKey);
       });
 
     return () => {
       cancelled = true;
       controller.abort();
     };
-  }, [enabled]);
+  }, [enabled, reloadTick]);
 
-  return { entries, leaderboardPublished, isLoading, loadError };
+  return {
+    entries: enabled ? entries : [],
+    leaderboardPublished: enabled && leaderboardPublished,
+    isLoading,
+    loadError: enabled ? loadError : null,
+    retry,
+  };
 }

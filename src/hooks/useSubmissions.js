@@ -9,7 +9,8 @@ import { normalizeSearchText } from '../utils/format';
 
 function toScoreMap(records) {
   const map = {};
-  for (const record of records ?? []) {
+  for (const record of Array.isArray(records) ? records : []) {
+    if (!record?.submissionId) continue;
     map[record.submissionId] = record;
   }
   return map;
@@ -29,8 +30,24 @@ export function useSubmissions() {
 
   const loadGallery = useCallback(async ({ signal } = {}) => {
     const gallery = await fetchPublicGallery({ signal });
-    const scoreRecords = gallery.galleryPublished ? await listScoreRecords() : [];
-    return { gallery, scoreRecords };
+    const safeGallery = {
+      submissions: Array.isArray(gallery?.submissions) ? gallery.submissions.filter(Boolean) : [],
+      galleryPublished: gallery?.galleryPublished === true,
+      count: Number.isFinite(Number(gallery?.count)) ? Number(gallery.count) : 0,
+    };
+
+    let scoreRecords = [];
+    if (safeGallery.galleryPublished) {
+      try {
+        scoreRecords = await listScoreRecords();
+      } catch (error) {
+        if (error?.name !== 'AbortError') {
+          console.error('[PADECO] Gagal memuat skor publik (galeri tetap ditampilkan):', error);
+        }
+      }
+    }
+
+    return { gallery: safeGallery, scoreRecords };
   }, []);
 
   const refresh = useCallback(async () => {
@@ -95,13 +112,16 @@ export function useSubmissions() {
 
   const stats = useMemo(() => {
     const institutions = new Set(
-      submissions.map((item) => normalizeSearchText(item.institution)).filter(Boolean),
+      submissions.map((item) => normalizeSearchText(item?.institution)).filter(Boolean),
     );
 
     return {
       totalWorks: totalWorksCount,
       totalInstitutions: institutions.size,
-      totalNames: submissions.reduce((total, item) => total + item.members.length, 0),
+      totalNames: submissions.reduce(
+        (total, item) => total + (Array.isArray(item?.members) ? item.members.length : 0),
+        0,
+      ),
     };
   }, [submissions, totalWorksCount]);
 

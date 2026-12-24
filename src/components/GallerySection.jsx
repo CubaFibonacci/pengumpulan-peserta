@@ -73,36 +73,50 @@ export function GallerySection({
     };
   }, [highlightId]);
 
+  const list = useMemo(
+    () => (Array.isArray(submissions) ? submissions.filter(Boolean) : []),
+    [submissions],
+  );
+  const safeScoresById = scoresById && typeof scoresById === 'object' ? scoresById : {};
+
   const normalizedQuery = normalizeSearchText(query);
 
   const institutionCount = useMemo(
-    () => new Set(submissions.map((item) => normalizeSearchText(item.institution))).size,
-    [submissions],
+    () =>
+      new Set(list.map((item) => normalizeSearchText(item?.institution)).filter(Boolean)).size,
+    [list],
   );
 
   const visibleSubmissions = useMemo(() => {
     const filtered = normalizedQuery
-      ? submissions.filter((item) =>
-          normalizeSearchText([...item.members, item.institution].join(' ')).includes(normalizedQuery),
+      ? list.filter((item) =>
+          normalizeSearchText(
+            [
+              ...(Array.isArray(item?.members) ? item.members : []),
+              item?.institution ?? '',
+            ].join(' '),
+          ).includes(normalizedQuery),
         )
-      : submissions;
+      : list;
 
     const sorted = [...filtered];
 
     if (sortBy === 'oldest') {
-      sorted.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+      sorted.sort((a, b) => new Date(a?.createdAt).getTime() - new Date(b?.createdAt).getTime());
     } else if (sortBy === 'name-az') {
       sorted.sort((a, b) =>
-        a.members
+        (Array.isArray(a?.members) ? a.members : [])
           .join(' ')
-          .localeCompare(b.members.join(' '), 'id-ID', { sensitivity: 'base' }),
+          .localeCompare((Array.isArray(b?.members) ? b.members : []).join(' '), 'id-ID', {
+            sensitivity: 'base',
+          }),
       );
     } else {
-      sorted.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      sorted.sort((a, b) => new Date(b?.createdAt).getTime() - new Date(a?.createdAt).getTime());
     }
 
     return sorted;
-  }, [submissions, normalizedQuery, sortBy]);
+  }, [list, normalizedQuery, sortBy]);
 
   const isFiltered = query.trim().length > 0 || sortBy !== 'newest';
 
@@ -146,7 +160,7 @@ export function GallerySection({
                   Galeri publik
                 </p>
                 <p className="mt-0.5 text-[15px] font-extrabold text-navy-950">
-                  {padTwo(submissions.length)} karya · {padTwo(institutionCount)} institusi
+                  {padTwo(list.length)} karya · {padTwo(institutionCount)} institusi
                 </p>
               </div>
             </div>
@@ -258,7 +272,7 @@ export function GallerySection({
             <p aria-live="polite">
               Menampilkan{' '}
               <span className="font-extrabold text-navy-950">{visibleSubmissions.length}</span> dari{' '}
-              <span className="font-extrabold text-navy-950">{submissions.length}</span> karya
+              <span className="font-extrabold text-navy-950">{list.length}</span> karya
               {normalizedQuery ? (
                 <>
                   {' '}
@@ -315,7 +329,7 @@ export function GallerySection({
               <span>Coba lagi</span>
             </button>
           </div>
-        ) : submissions.length === 0 ? (
+        ) : list.length === 0 ? (
           <div className="empty-state mt-7">
             <span className="empty-icon" aria-hidden="true">
               <LayoutGrid size={26} strokeWidth={2} />
@@ -354,7 +368,7 @@ export function GallerySection({
               <SubmissionCard
                 key={submission.id}
                 submission={submission}
-                score={scoresById[submission.id] ?? null}
+                score={safeScoresById[submission.id] ?? null}
                 viewMode={viewMode}
                 onOpen={onOpenParticipant}
                 highlighted={highlightId === submission.id}
