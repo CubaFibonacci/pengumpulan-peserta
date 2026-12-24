@@ -374,15 +374,27 @@ export function buildAdminLeaderboard({
   };
 }
 
+const PUBLIC_DISQUALIFIED_REASON =
+  'Karya dinyatakan didiskualifikasi (DIS) oleh panitia dan tidak masuk perhitungan peringkat.';
+
 /**
- * Data leaderboard aman untuk endpoint publik.
+ * Data leaderboard aman untuk endpoint publik (peserta aktif saja).
  *
  * Mengembalikan skor Sesi 1 (`session1Score`, skala 0–100), skor Sesi 2
  * (`session2Score` / `finalScore`, skala 0–100), dan status tiga kondisi
  * (`'final'` / `'session1'` / `'unscored'`). Tidak pernah mengembalikan
  * catatan juri, catatan kurasi internal Sesi 1, maupun atribut internal admin.
- * Peserta yang baru dinilai Sesi 1 tetap tampil dengan `rank: null` dan
- * `session1Score` terisi agar rekap seluruh peserta tetap akurat.
+ *
+ * Aturan peringkat publik:
+ * - Peserta aktif berstatus `final` diurutkan lebih dulu berdasarkan skor Final
+ *   Sesi 2 (tie-breaker `liveDemo`, lalu waktu unggah terawal).
+ * - Peserta aktif berstatus `session1` diurutkan berdasarkan skor Sesi 1
+ *   (tie-breaker `liveDemo`, lalu waktu unggah terawal) dan tetap memperoleh
+ *   nomor peringkat berurutan — sehingga saat masih Sesi 1 (belum ada Final),
+ *   peringkat tampil `#1`, `#2`, `#3`, dst.
+ * - Peserta `unscored` tetap tanpa peringkat (`rank: null`).
+ * - Peserta berstatus `DIS` dikecualikan sepenuhnya dari daftar peringkat aktif
+ *   (disediakan terpisah melalui `buildPublicDisqualifiedEntries`).
  *
  * @param {{ submissions?: Array<object>, publicScores?: Array<object> }} [options]
  */
@@ -394,8 +406,7 @@ export function buildPublicLeaderboard({ submissions = [], publicScores = [] } =
     }
   }
 
-  // Peserta berstatus DIS dikecualikan sepenuhnya dari leaderboard publik agar
-  // tidak pernah tampil sebagai pemenang/peringkat aktif (tetap ada di rekap admin).
+  // Peserta berstatus DIS dikecualikan sepenuhnya dari perhitungan peringkat & Top 5.
   // Catatan Sesi 1 tidak pernah diteruskan ke publik.
   const internal = (Array.isArray(submissions) ? submissions : [])
     .filter((submission) => submission?.isDisqualified !== true && submission?.disqualified !== 1)
@@ -421,16 +432,52 @@ export function buildPublicLeaderboard({ submissions = [], publicScores = [] } =
       return makeInternalEntry(submission, { session1, session2 });
     });
 
-  return rankInternalEntries(internal, 'final').map((entry) => ({
-    submissionId: entry.submissionId,
-    rank: entry.rank,
-    members: entry.members,
-    leadName: entry.leadName,
-    institution: entry.institution,
-    status: entry.status,
-    session1Score: entry.session1Score,
-    session2Score: entry.finalScore,
-    finalScore: entry.finalScore,
-    createdAt: entry.createdAt,
-  }));
+  let nextRank = 1;
+  return rankInternalEntries(internal, 'final').map((entry) => {
+    const isScored = entry.status === 'final' || entry.status === 'session1';
+    const rank = isScored ? nextRank++ : null;
+    return {
+      submissionId: entry.submissionId,
+      rank,
+      members: entry.members,
+      leadName: entry.leadName,
+      institution: entry.institution,
+      status: entry.status,
+      session1Score: entry.session1Score,
+      session2Score: entry.finalScore,
+      finalScore: entry.finalScore,
+      createdAt: entry.createdAt,
+    };
+  });
+}
+
+/**
+ * Daftar peserta didiskualifikasi (`DIS`) yang aman untuk ditampilkan di
+ * bagian terpisah pada leaderboard publik.
+ *
+ * Tidak pernah mengembalikan alasan audit internal admin (`disqualified_reason`),
+ * pelaku (`disqualified_by`), timestamp audit, ataupun skor penilaian.
+ *
+ * @param {{ submissions?: Array<object> }} [options]
+ */
+export function buildPublicDisqualifiedEntries({ submissions = [] } = {}) {
+  return (Array.isArray(submissions) ? submissions : [])
+    .filter((submission) => submission?.isDisqualified === true || submission?.disqualified === 1)
+    .map((submission) => {
+      const members = Array.isArray(submission?.members) ? submission.members.map(String) : [];
+      return {
+        submissionId: submission?.id ?? '',
+        rank: null,
+        members,
+        leadName: members[0] ?? '',
+        institution: submission?.institution ?? '',
+        status: 'disqualified',
+        session1Score: null,
+        session2Score: null,
+        finalScore: null,
+        disqualifiedReason: PUBLIC_DISQUALIFIED_REASON,
+        createdAt: submission?.createdAt ?? '',
+      };
+    })
+    .sort(compareEarliestSubmit);
 }

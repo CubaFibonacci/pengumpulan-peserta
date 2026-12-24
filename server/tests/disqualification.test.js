@@ -240,6 +240,16 @@ describe('diskualifikasi (DIS) — dampak ke penilaian & leaderboard', () => {
     const ids = res.body.data.map((entry) => entry.submissionId);
     expect(ids).not.toContain('sub-1');
     expect(ids).toContain('sub-2');
+    expect(res.body.disqualified).toHaveLength(1);
+    expect(res.body.disqualified[0]).toMatchObject({
+      submissionId: 'sub-1',
+      rank: null,
+      status: 'disqualified',
+      session1Score: null,
+      session2Score: null,
+      finalScore: null,
+    });
+    expect(res.body.disqualified[0].disqualifiedReason).toBeTruthy();
     expect(JSON.stringify(res.body)).not.toContain(VALID_REASON);
 
     // Galeri publik tetap memuat karyanya dengan penanda DIS (tanpa alasan).

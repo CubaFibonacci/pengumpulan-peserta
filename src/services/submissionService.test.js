@@ -412,10 +412,15 @@ describe('submissionService — API client', () => {
     expect(JSON.parse(lastCall().init.body)).toEqual({ enabled: false });
 
     fetchMock.mockResolvedValueOnce(
-      jsonResponse({ data: [{ submissionId: 'sub-1', rank: 1 }], leaderboardPublished: true }),
+      jsonResponse({
+        data: [{ submissionId: 'sub-1', rank: 1 }],
+        disqualified: [{ submissionId: 'sub-dis', rank: null, status: 'disqualified' }],
+        leaderboardPublished: true,
+      }),
     );
     await expect(fetchPublicLeaderboard()).resolves.toEqual({
       entries: [{ submissionId: 'sub-1', rank: 1 }],
+      disqualified: [{ submissionId: 'sub-dis', rank: null, status: 'disqualified' }],
       leaderboardPublished: true,
     });
     expect(lastCall()).toMatchObject({ url: '/api/leaderboard', init: { method: 'GET' } });

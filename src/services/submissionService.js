@@ -282,15 +282,16 @@ export async function updateLeaderboardPublished(enabled) {
  * Leaderboard publik (`GET /api/leaderboard`). Mengembalikan daftar kosong
  * selama admin belum mempublikasikannya; memuat `session1Score`,
  * `session2Score`/`finalScore`, serta `status` (`final` / `session1` / `unscored`)
- * tanpa catatan internal admin.
+ * tanpa catatan internal admin. Peserta `DIS` dikembalikan terpisah pada `disqualified`.
  *
  * @param {{ signal?: AbortSignal }} [options]
- * @returns {Promise<{ entries: Array<object>, leaderboardPublished: boolean }>}
+ * @returns {Promise<{ entries: Array<object>, disqualified: Array<object>, leaderboardPublished: boolean }>}
  */
 export async function fetchPublicLeaderboard({ signal } = {}) {
   const payload = await apiRequest('/api/leaderboard', { signal });
   return {
     entries: unwrapList(payload),
+    disqualified: Array.isArray(payload?.disqualified) ? payload.disqualified : [],
     leaderboardPublished: payload?.leaderboardPublished === true,
   };
 }

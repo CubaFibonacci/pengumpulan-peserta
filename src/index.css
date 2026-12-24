@@ -4298,7 +4298,8 @@
 }
 
 .lb-top-title,
-.lb-rest-title {
+.lb-rest-title,
+.lb-dis-title {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
@@ -4306,6 +4307,14 @@
   font-size: 0.92rem;
   font-weight: 800;
   letter-spacing: -0.01em;
+}
+
+.lb-dis-title {
+  color: #b42318;
+}
+
+.lb-dis-title svg {
+  color: #b42318;
 }
 
 .lb-top-title svg {
@@ -4511,9 +4520,25 @@
   box-shadow: inset 0 0 0 1px rgba(247, 144, 9, 0.28);
 }
 
+.lb-status.is-dis {
+  background-color: #fdecea;
+  color: #b42318;
+  box-shadow: inset 0 0 0 1px rgba(180, 35, 24, 0.25);
+}
+
+.lb-head-badge-sub {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #b42318;
+}
+
 
 /* Daftar peringkat peserta lainnya */
 .lb-rest {
+  margin-top: 2.4rem;
+}
+
+.lb-dis {
   margin-top: 2.4rem;
 }
 
@@ -4533,6 +4558,18 @@
   border-radius: 1rem;
   background-color: #ffffff;
   box-shadow: 0 14px 30px -26px rgba(10, 29, 75, 0.5);
+}
+
+.lb-row.is-dis {
+  border-color: rgba(180, 35, 24, 0.2);
+  background-color: #fffafa;
+}
+
+.lb-row-dis-reason {
+  color: #912018;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.4;
 }
 
 .lb-rank {
@@ -4569,6 +4606,11 @@
 .lb-rank.is-none {
   background-color: rgba(10, 29, 75, 0.05);
   color: var(--color-muted);
+}
+
+.lb-rank.is-dis {
+  background-color: #fdecea;
+  color: #b42318;
 }
 
 .lb-row-main {

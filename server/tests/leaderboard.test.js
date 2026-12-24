@@ -339,7 +339,7 @@ describe('leaderboard — publikasi & proteksi data publik', () => {
     const session1Entry = byId.get('sub-2');
     expect(session1Entry).toMatchObject({
       submissionId: 'sub-2',
-      rank: null,
+      rank: 2,
       leadName: 'Tim Kurasi',
       institution: 'SMAN 2 Cilegon',
       status: 'session1',
@@ -360,9 +360,93 @@ describe('leaderboard — publikasi & proteksi data publik', () => {
       finalScore: null,
     });
 
+    expect(res.body.disqualified).toEqual([]);
     expect(JSON.stringify(res.body)).not.toContain('catatan kurasi internal');
     expect(JSON.stringify(res.body)).not.toContain('rahasia kurasi tim 2');
     expect(JSON.stringify(res.body)).not.toContain('note');
+  });
+
+  it('saat masih Sesi 1 (belum ada nilai Final), peringkat tetap berurutan #1, #2, dst. dan DIS dipisah', async () => {
+    const { app, db, repo } = await createTestContext();
+    insertSubmission(db, {
+      id: 'sub-s1-a',
+      members: ['Tim Kurasi A'],
+      institution: 'SMAN 1 Cilegon',
+      createdAt: '2026-12-20T01:00:00.000Z',
+    });
+    insertSubmission(db, {
+      id: 'sub-s1-b',
+      members: ['Tim Kurasi B'],
+      institution: 'SMAN 2 Cilegon',
+      createdAt: '2026-12-20T02:00:00.000Z',
+    });
+    insertSubmission(db, {
+      id: 'sub-unscored',
+      members: ['Tim Belum Dinilai'],
+      institution: 'SMAN 3 Cilegon',
+      createdAt: '2026-12-20T03:00:00.000Z',
+    });
+    insertSubmission(db, {
+      id: 'sub-dis',
+      members: ['Tim DIS'],
+      institution: 'SMAN 4 Cilegon',
+      createdAt: '2026-12-20T04:00:00.000Z',
+    });
+
+    repo.upsertSessionScore(
+      'sub-s1-a',
+      1,
+      { scores: { liveDemo: 80, functionality: 80, uiux: 80 }, note: 'internal a' },
+      1,
+    );
+    repo.upsertSessionScore(
+      'sub-s1-b',
+      1,
+      { scores: { liveDemo: 95, functionality: 90, uiux: 85 }, note: 'internal b' },
+      1,
+    );
+    repo.upsertSessionScore(
+      'sub-dis',
+      1,
+      { scores: { liveDemo: 100, functionality: 100, uiux: 100 }, note: 'internal dis' },
+      1,
+    );
+
+    const { cookie } = await loginAdmin(app);
+    await request(app)
+      .patch('/api/admin/submissions/sub-dis/disqualify')
+      .set('Cookie', cookie)
+      .send({ reason: 'Alasan rahasia internal audit admin 12345' });
+    await request(app)
+      .patch('/api/admin/settings/leaderboard')
+      .set('Cookie', cookie)
+      .send({ enabled: true });
+
+    const res = await request(app).get('/api/leaderboard');
+    expect(res.status).toBe(200);
+    expect(res.body.leaderboardPublished).toBe(true);
+    expect(res.body.data.map((entry) => [entry.submissionId, entry.rank, entry.status])).toEqual([
+      ['sub-s1-b', 1, 'session1'],
+      ['sub-s1-a', 2, 'session1'],
+      ['sub-unscored', null, 'unscored'],
+    ]);
+
+    expect(res.body.disqualified).toHaveLength(1);
+    expect(res.body.disqualified[0]).toMatchObject({
+      submissionId: 'sub-dis',
+      rank: null,
+      leadName: 'Tim DIS',
+      institution: 'SMAN 4 Cilegon',
+      status: 'disqualified',
+      session1Score: null,
+      session2Score: null,
+      finalScore: null,
+    });
+    expect(res.body.disqualified[0].disqualifiedReason).toBeTruthy();
+    expect(JSON.stringify(res.body)).not.toContain('Alasan rahasia internal audit admin 12345');
+    expect(JSON.stringify(res.body)).not.toContain('internal a');
+    expect(JSON.stringify(res.body)).not.toContain('internal b');
+    expect(JSON.stringify(res.body)).not.toContain('internal dis');
   });
 });
 

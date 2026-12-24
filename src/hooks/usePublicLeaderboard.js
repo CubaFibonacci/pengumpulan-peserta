@@ -9,13 +9,15 @@ import { fetchPublicLeaderboard } from '../services/submissionService';
  *   server hanya mengirim daftar kosong sehingga peringkat tidak pernah bocor.
  * - Hanya mengambil data saat `enabled` bernilai `true` (admin sudah mempublikasikan)
  *   agar halaman publik tidak memanggil endpoint yang belum perlu.
- * - Peserta berstatus **DIS** dikecualikan sepenuhnya oleh server (tidak pernah ikut peringkat).
+ * - Peserta berstatus **DIS** dikecualikan dari peringkat aktif dan dikembalikan
+ *   terpisah pada properti `disqualified`.
  *
  * @param {{ enabled?: boolean }} [options]
- * @returns {{ entries: Array<object>, leaderboardPublished: boolean, isLoading: boolean, loadError: string | null, retry: () => void }}
+ * @returns {{ entries: Array<object>, disqualified: Array<object>, leaderboardPublished: boolean, isLoading: boolean, loadError: string | null, retry: () => void }}
  */
 export function usePublicLeaderboard({ enabled = false } = {}) {
   const [entries, setEntries] = useState([]);
+  const [disqualified, setDisqualified] = useState([]);
   const [leaderboardPublished, setLeaderboardPublished] = useState(false);
   const [loadError, setLoadError] = useState(null);
   const [reloadTick, setReloadTick] = useState(0);
@@ -43,7 +45,12 @@ export function usePublicLeaderboard({ enabled = false } = {}) {
         const published = result?.leaderboardPublished === true;
         const safeEntries =
           published && Array.isArray(result?.entries) ? result.entries.filter(Boolean) : [];
+        const safeDisqualified =
+          published && Array.isArray(result?.disqualified)
+            ? result.disqualified.filter(Boolean)
+            : [];
         setEntries(safeEntries);
+        setDisqualified(safeDisqualified);
         setLeaderboardPublished(published);
         setLoadError(null);
       })
@@ -51,6 +58,7 @@ export function usePublicLeaderboard({ enabled = false } = {}) {
         if (cancelled || error?.name === 'AbortError') return;
         console.error('[PADECO] Gagal memuat leaderboard publik:', error);
         setEntries([]);
+        setDisqualified([]);
         setLoadError('Leaderboard belum bisa dimuat. Coba muat ulang halaman.');
       })
       .finally(() => {
@@ -65,6 +73,7 @@ export function usePublicLeaderboard({ enabled = false } = {}) {
 
   return {
     entries: enabled ? entries : [],
+    disqualified: enabled ? disqualified : [],
     leaderboardPublished: enabled && leaderboardPublished,
     isLoading,
     loadError: enabled ? loadError : null,

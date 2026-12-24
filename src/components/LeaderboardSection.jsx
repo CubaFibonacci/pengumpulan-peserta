@@ -1,4 +1,5 @@
 import {
+  Ban,
   Building2,
   CheckCircle2,
   ClipboardCheck,
@@ -62,7 +63,19 @@ function resolveEntryDisplay(entry) {
   return { status: 'unscored', score: null, label: 'Belum Dinilai' };
 }
 
+function isDisqualifiedEntry(entry) {
+  return entry?.status === 'disqualified' || entry?.isDisqualified === true;
+}
+
 function StatusBadge({ status }) {
+  if (status === 'disqualified') {
+    return (
+      <span className="lb-status is-dis">
+        <Ban size={12} strokeWidth={2.6} aria-hidden="true" />
+        <span>DIS</span>
+      </span>
+    );
+  }
   const normalizedStatus =
     status === 'final' ? 'final' : status === 'session1' ? 'session1' : 'unscored';
   const Icon =
@@ -80,7 +93,7 @@ function StatusBadge({ status }) {
 }
 
 function scoreText(score) {
-  return isValidScore(score) ? formatAverageScore(score) : '--';
+  return isValidScore(score) ? formatAverageScore(score) : '—';
 }
 
 function PodiumCard({ entry, onOpen }) {
@@ -178,14 +191,65 @@ function LeaderboardRow({ entry, onOpen }) {
   );
 }
 
+function DisqualifiedRow({ entry, onOpen }) {
+  if (!entry || typeof entry !== 'object') return null;
+  const members = Array.isArray(entry?.members) ? entry.members : [];
+  const lead = entry?.leadName || members[0] || 'Tanpa nama';
+  const membersLabel = members.length > 0 ? members.join(', ') : lead;
+  const reason =
+    typeof entry?.disqualifiedReason === 'string' ? entry.disqualifiedReason.trim() : '';
+
+  return (
+    <li className="lb-row is-dis">
+      <span className="lb-rank is-dis" title="Peserta didiskualifikasi">
+        &mdash;
+      </span>
+
+      <div className="lb-row-main">
+        {onOpen ? (
+          <button
+            type="button"
+            className="lb-row-name lb-name-btn"
+            onClick={() => onOpen(entry)}
+            title={membersLabel}
+          >
+            {lead}
+          </button>
+        ) : (
+          <p className="lb-row-name" title={membersLabel}>
+            {lead}
+          </p>
+        )}
+        <p className="lb-row-inst" title={entry?.institution || '—'}>
+          <Building2 size={12} strokeWidth={2.2} aria-hidden="true" />
+          <span>{entry?.institution || '—'}</span>
+        </p>
+        {reason && <p className="lb-row-dis-reason">{reason}</p>}
+      </div>
+
+      <div className="lb-row-meta">
+        <span className="lb-row-score" title="Didiskualifikasi">
+          <strong>&mdash;</strong>
+          <span>/ 100</span>
+        </span>
+        <StatusBadge status="disqualified" />
+      </div>
+    </li>
+  );
+}
+
 /**
  * Leaderboard publik PADECO 2026.
  *
  * - Hanya di-render saat `published` bernilai `true` (admin mempublikasikan lewat
  *   dashboard). Sebelum itu komponen ini mengembalikan `null` sehingga tidak ada
  *   peringkat/nama peserta yang bocor ke publik.
- * - Menampilkan **Top 5** sebagai kartu podium serta daftar seluruh peserta lainnya.
- *   Peserta berstatus **DIS** dikecualikan sepenuhnya oleh server (`GET /api/leaderboard`).
+ * - Menampilkan **Top 5** sebagai kartu podium serta daftar peserta aktif lainnya.
+ *   Nomor peringkat menggunakan skor Final (Sesi 2) bila tersedia, atau skor
+ *   Sesi 1 (Kurasi) bila belum ada nilai final. Hanya peserta berstatus
+ *   `Belum Dinilai` atau `DIS` yang menampilkan tanda strip (`—`).
+ * - Peserta berstatus **DIS** dikecualikan dari perhitungan peringkat & Top 5,
+ *   lalu ditampilkan terpisah pada bagian bawah **Peserta Didiskualifikasi (DIS)**.
  * - Nama peserta dapat diklik untuk membuka modal detail karya bila tersedia di galeri.
  *
  * @param {{
@@ -201,11 +265,26 @@ export function LeaderboardSection({
   onOpenParticipant,
   onRetry,
 }) {
-  const { entries, isLoading, loadError, retry } = usePublicLeaderboard({ enabled: published });
+  const { entries, disqualified, isLoading, loadError, retry } = usePublicLeaderboard({
+    enabled: published,
+  });
 
   if (!published) return null;
 
   const safeEntries = Array.isArray(entries) ? entries.filter(Boolean) : [];
+  const safeDisqualifiedProp = Array.isArray(disqualified) ? disqualified.filter(Boolean) : [];
+  const activeEntries = safeEntries.filter((entry) => !isDisqualifiedEntry(entry));
+  const inlineDisqualified = safeEntries.filter(isDisqualifiedEntry);
+  const disSeen = new Set();
+  const disqualifiedEntries = [...safeDisqualifiedProp, ...inlineDisqualified].filter((entry) => {
+    const key = entry?.submissionId;
+    if (key) {
+      if (disSeen.has(key)) return false;
+      disSeen.add(key);
+    }
+    return true;
+  });
+
   const list = Array.isArray(submissions) ? submissions.filter(Boolean) : [];
   const handleRetry = typeof onRetry === 'function' ? onRetry : retry;
   const canLink = typeof onOpenParticipant === 'function' && list.length > 0;
@@ -216,10 +295,12 @@ export function LeaderboardSection({
     }
     : null;
 
-  const ranked = safeEntries.filter((entry) => typeof entry?.rank === 'number' && entry.rank >= 1);
+  const ranked = activeEntries.filter((entry) => typeof entry?.rank === 'number' && entry.rank >= 1);
+  const hasFinalEntries = activeEntries.some((entry) => resolveEntryDisplay(entry).status === 'final');
   const topEntries = ranked.slice(0, 5);
   const topIds = new Set(topEntries.map((entry) => entry?.submissionId));
-  const restEntries = safeEntries.filter((entry) => !topIds.has(entry?.submissionId));
+  const restEntries = activeEntries.filter((entry) => !topIds.has(entry?.submissionId));
+  const totalCount = activeEntries.length + disqualifiedEntries.length;
 
   return (
     <section id="leaderboard" className="leaderboard-section" aria-labelledby="leaderboard-title">
@@ -234,9 +315,10 @@ export function LeaderboardSection({
               Peringkat &amp; rekap hasil peserta.
             </h2>
             <p className="section-lead mt-4 max-w-[560px]">
-              Peringkat berdasarkan skor final Sesi 2 tertinggi dengan tie-breaker deterministik
-              (skor Demonstrasi Live &amp; Eksekusi Agen AI, lalu waktu unggah paling awal). Peserta
-              berstatus <strong>DIS</strong> dikecualikan dari peringkat.
+              Peringkat diurutkan berdasarkan skor final Sesi 2 (atau skor Sesi 1 Kurasi sementara
+              bila belum ada nilai final) dengan tie-breaker deterministik (skor Demonstrasi Live
+              &amp; Eksekusi Agen AI, lalu waktu unggah paling awal). Peserta berstatus{' '}
+              <strong>DIS</strong> ditampilkan terpisah dan tidak memengaruhi peringkat.
             </p>
           </div>
 
@@ -246,7 +328,12 @@ export function LeaderboardSection({
             </span>
             <div>
               <p className="lb-head-badge-label">Total peserta</p>
-              <p className="lb-head-badge-value">{safeEntries.length} karya</p>
+              <p className="lb-head-badge-value">
+                {totalCount} karya
+                {disqualifiedEntries.length > 0 && (
+                  <span className="lb-head-badge-sub"> ({disqualifiedEntries.length} DIS)</span>
+                )}
+              </p>
             </div>
           </div>
         </div>
@@ -270,7 +357,7 @@ export function LeaderboardSection({
               </button>
             )}
           </div>
-        ) : safeEntries.length === 0 ? (
+        ) : totalCount === 0 ? (
           <div className="lb-state" role="status">
             <span className="lb-state-icon" aria-hidden="true">
               <Inbox size={24} strokeWidth={2} />
@@ -285,7 +372,9 @@ export function LeaderboardSection({
               <div className="lb-top" data-reveal>
                 <h3 className="lb-top-title">
                   <Crown size={15} strokeWidth={2.3} aria-hidden="true" />
-                  Top 5 Peserta Terbaik
+                  {hasFinalEntries
+                    ? 'Top 5 Peserta Terbaik'
+                    : 'Top 5 Sementara (Sesi 1 — Kurasi)'}
                 </h3>
                 <ol className="lb-podium">
                   {topEntries.map((entry, index) => (
@@ -306,6 +395,24 @@ export function LeaderboardSection({
                   {restEntries.map((entry, index) => (
                     <LeaderboardRow
                       key={entry?.submissionId || `row-${index}`}
+                      entry={entry}
+                      onOpen={openEntry}
+                    />
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {disqualifiedEntries.length > 0 && (
+              <div className="lb-dis" data-reveal>
+                <h3 className="lb-dis-title">
+                  <Ban size={15} strokeWidth={2.3} aria-hidden="true" />
+                  Peserta Didiskualifikasi (DIS)
+                </h3>
+                <ul className="lb-list">
+                  {disqualifiedEntries.map((entry, index) => (
+                    <DisqualifiedRow
+                      key={entry?.submissionId || `dis-${index}`}
                       entry={entry}
                       onOpen={openEntry}
                     />
