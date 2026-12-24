@@ -191,6 +191,10 @@ function LeaderboardRow({ entry, onOpen }) {
   );
 }
 
+/** Teks fallback bila alasan diskualifikasi tidak tersedia dari server. */
+const DEFAULT_DISQUALIFIED_REASON =
+  'Karya dinyatakan didiskualifikasi (DIS) oleh panitia dan tidak masuk perhitungan peringkat.';
+
 function DisqualifiedRow({ entry, onOpen }) {
   if (!entry || typeof entry !== 'object') return null;
   const members = Array.isArray(entry?.members) ? entry.members : [];
@@ -198,6 +202,7 @@ function DisqualifiedRow({ entry, onOpen }) {
   const membersLabel = members.length > 0 ? members.join(', ') : lead;
   const reason =
     typeof entry?.disqualifiedReason === 'string' ? entry.disqualifiedReason.trim() : '';
+  const displayReason = reason || DEFAULT_DISQUALIFIED_REASON;
 
   return (
     <li className="lb-row is-dis">
@@ -224,7 +229,9 @@ function DisqualifiedRow({ entry, onOpen }) {
           <Building2 size={12} strokeWidth={2.2} aria-hidden="true" />
           <span>{entry?.institution || '—'}</span>
         </p>
-        {reason && <p className="lb-row-dis-reason">{reason}</p>}
+        <p className="lb-row-dis-reason">
+          <span className="lb-row-dis-reason-label">Alasan:</span> {displayReason}
+        </p>
       </div>
 
       <div className="lb-row-meta">

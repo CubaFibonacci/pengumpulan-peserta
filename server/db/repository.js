@@ -40,10 +40,13 @@ export function toPublicUser(row) {
  * Data karya untuk endpoint publik.
  * `githubUrl` & `deploymentUrl` bernilai `null` untuk karya lama yang belum memiliki tautan.
  * `isDisqualified` menandai karya berstatus DIS (true) sehingga dapat ditandai/labelkan di
- * antarmuka publik. Alasan diskualifikasi TIDAK dikirim ke publik (hanya untuk audit admin).
+ * antarmuka publik. Untuk karya berstatus DIS, alasan asli `disqualifiedReason` (beserta
+ * `disqualifiedAt`) ikut dikirim agar dapat ditampilkan transparan di halaman publik;
+ * kolom audit internal `disqualifiedBy` (id pelaku) tetap TIDAK dikirim ke publik.
  */
 export function toPublicSubmission(row) {
   if (!row) return null;
+  const isDisqualified = row.disqualified === 1 || row.disqualified === true;
   return {
     id: row.id,
     members: parseMembers(row.members),
@@ -52,7 +55,9 @@ export function toPublicSubmission(row) {
     youtubeUrl: row.youtube_url,
     githubUrl: row.github_url ?? null,
     deploymentUrl: row.deployment_url ?? null,
-    isDisqualified: row.disqualified === 1 || row.disqualified === true,
+    isDisqualified,
+    disqualifiedReason: isDisqualified ? row.disqualified_reason ?? null : null,
+    disqualifiedAt: isDisqualified ? row.disqualified_at ?? null : null,
     createdAt: row.created_at,
   };
 }

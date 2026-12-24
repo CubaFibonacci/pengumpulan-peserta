@@ -452,11 +452,12 @@ export function buildPublicLeaderboard({ submissions = [], publicScores = [] } =
 }
 
 /**
- * Daftar peserta didiskualifikasi (`DIS`) yang aman untuk ditampilkan di
- * bagian terpisah pada leaderboard publik.
+ * Daftar peserta didiskualifikasi (`DIS`) yang ditampilkan di bagian terpisah
+ * pada leaderboard publik.
  *
- * Tidak pernah mengembalikan alasan audit internal admin (`disqualified_reason`),
- * pelaku (`disqualified_by`), timestamp audit, ataupun skor penilaian.
+ * Menampilkan alasan asli (`disqualifiedReason`) karya bila tersedia, dan jatuh
+ * ke pesan default generik bila alasan kosong. Tidak pernah mengembalikan pelaku
+ * (`disqualified_by`) maupun skor penilaian internal.
  *
  * @param {{ submissions?: Array<object> }} [options]
  */
@@ -465,6 +466,11 @@ export function buildPublicDisqualifiedEntries({ submissions = [] } = {}) {
     .filter((submission) => submission?.isDisqualified === true || submission?.disqualified === 1)
     .map((submission) => {
       const members = Array.isArray(submission?.members) ? submission.members.map(String) : [];
+      const reason =
+        typeof submission?.disqualifiedReason === 'string' &&
+        submission.disqualifiedReason.trim() !== ''
+          ? submission.disqualifiedReason
+          : PUBLIC_DISQUALIFIED_REASON;
       return {
         submissionId: submission?.id ?? '',
         rank: null,
@@ -475,7 +481,7 @@ export function buildPublicDisqualifiedEntries({ submissions = [] } = {}) {
         session1Score: null,
         session2Score: null,
         finalScore: null,
-        disqualifiedReason: PUBLIC_DISQUALIFIED_REASON,
+        disqualifiedReason: reason,
         createdAt: submission?.createdAt ?? '',
       };
     })

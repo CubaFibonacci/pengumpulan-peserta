@@ -11,6 +11,8 @@ import {
 const PUBLIC_SUBMISSION_KEYS = [
   'createdAt',
   'deploymentUrl',
+  'disqualifiedAt',
+  'disqualifiedReason',
   'githubUrl',
   'id',
   'institution',
@@ -22,8 +24,6 @@ const PUBLIC_SUBMISSION_KEYS = [
 const ADMIN_SUBMISSION_KEYS = [
   ...PUBLIC_SUBMISSION_KEYS,
   'updatedAt',
-  'disqualifiedReason',
-  'disqualifiedAt',
   'disqualifiedBy',
 ].sort();
 const PUBLIC_SCORE_KEYS = ['note', 'scores', 'submissionId', 'updatedAt'];

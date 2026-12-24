@@ -416,7 +416,7 @@ describe('leaderboard — publikasi & proteksi data publik', () => {
     await request(app)
       .patch('/api/admin/submissions/sub-dis/disqualify')
       .set('Cookie', cookie)
-      .send({ reason: 'Alasan rahasia internal audit admin 12345' });
+      .send({ reason: 'Alasan rahasia audit panitia 12345' });
     await request(app)
       .patch('/api/admin/settings/leaderboard')
       .set('Cookie', cookie)
@@ -443,7 +443,10 @@ describe('leaderboard — publikasi & proteksi data publik', () => {
       finalScore: null,
     });
     expect(res.body.disqualified[0].disqualifiedReason).toBeTruthy();
-    expect(JSON.stringify(res.body)).not.toContain('Alasan rahasia internal audit admin 12345');
+    expect(res.body.disqualified[0].disqualifiedReason).toBe(
+      'Alasan rahasia audit panitia 12345',
+    );
+    expect(JSON.stringify(res.body)).toContain('Alasan rahasia audit panitia 12345');
     expect(JSON.stringify(res.body)).not.toContain('internal a');
     expect(JSON.stringify(res.body)).not.toContain('internal b');
     expect(JSON.stringify(res.body)).not.toContain('internal dis');

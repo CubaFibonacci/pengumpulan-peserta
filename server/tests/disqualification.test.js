@@ -250,12 +250,13 @@ describe('diskualifikasi (DIS) — dampak ke penilaian & leaderboard', () => {
       finalScore: null,
     });
     expect(res.body.disqualified[0].disqualifiedReason).toBeTruthy();
-    expect(JSON.stringify(res.body)).not.toContain(VALID_REASON);
+    expect(JSON.stringify(res.body)).toContain(VALID_REASON);
 
-    // Galeri publik tetap memuat karyanya dengan penanda DIS (tanpa alasan).
+    // Galeri publik memuat karyanya dengan penanda DIS beserta alasan aslinya.
     const gallery = await request(app).get('/api/submissions');
     const item = gallery.body.data.find((entry) => entry.id === 'sub-1');
     expect(item.isDisqualified).toBe(true);
-    expect(JSON.stringify(item)).not.toContain(VALID_REASON);
+    expect(item.disqualifiedReason).toBe(VALID_REASON);
+    expect(item.disqualifiedBy).toBeUndefined();
   });
 });

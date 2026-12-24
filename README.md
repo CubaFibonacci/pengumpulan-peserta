@@ -462,12 +462,12 @@ Semua respons sukses berbentuk `{ data }` (kecuali auth `{ user }`, logout `{ me
 | --- | --- | --- |
 | `GET` | `/api/health` | `{ status: 'ok' }`. |
 | `GET` | `/api/status` | Status batas pengumpulan, galeri, & leaderboard: `{ data: { isClosed, deadline, deadlineLabel, serverTime, galleryPublished, leaderboardPublished } }`. Dipakai frontend agar sinkron dengan jam server dan status publikasi galeri/leaderboard. |
-| `GET` | `/api/submissions` | Selama `public_gallery_enabled = 'false'` (default): `{ data: [], galleryPublished: false, count }` tanpa data peserta/tautan. Setelah dipublikasikan admin: `{ data: [...], galleryPublished: true, count }` berisi karya beserta `githubUrl`, `deploymentUrl`, dan penanda `isDisqualified` (alasan DIS **tidak** dikirim ke publik; kolom internal lain juga tidak dikirim). Tetap dapat diakses setelah pengumpulan ditutup. |
-| `GET` | `/api/submissions/:id` | Detail satu karya tampil (termasuk `githubUrl` & `deploymentUrl`); 404 bila tidak ada atau galeri sedang disembunyikan. |
+| `GET` | `/api/submissions` | Selama `public_gallery_enabled = 'false'` (default): `{ data: [], galleryPublished: false, count }` tanpa data peserta/tautan. Setelah dipublikasikan admin: `{ data: [...], galleryPublished: true, count }` berisi karya beserta `githubUrl`, `deploymentUrl`, penanda `isDisqualified`, serta `disqualifiedReason`/`disqualifiedAt` **bila** karya berstatus DIS (agar alasan asli dapat ditampilkan transparan di halaman publik; `disqualifiedBy` dan kolom internal lain tetap tidak dikirim). Tetap dapat diakses setelah pengumpulan ditutup. |
+| `GET` | `/api/submissions/:id` | Detail satu karya tampil (termasuk `githubUrl`, `deploymentUrl`, dan `disqualifiedReason`/`disqualifiedAt` bila berstatus DIS); 404 bila tidak ada atau galeri sedang disembunyikan. |
 | `POST` | `/api/submissions` | Kirim karya baru dari formulir publik. Body `{ members, institution, youtubeUrl, githubUrl, deploymentUrl }` (alias snake_case `github_url`/`deployment_url` diterima). Sukses 201 `{ data, galleryPublished }`; validasi gagal 422 `{ error, fieldErrors }`; **setelah `SUBMISSION_DEADLINE` terlewat → 403 `{ error, code: 'SUBMISSION_CLOSED', isClosed, deadline }`**; body > 32 KB → 413. Karya baru tidak tampil di galeri publik selama galeri disembunyikan. |
 | `GET` | `/api/scores` | Seluruh penilaian **final Sesi 2** untuk karya yang tampil dalam bentuk publik lama `{ submissionId, scores (5 kriteria), note, updatedAt }` (fallback arsip `scores` valid bila belum ada Sesi 2); `{ data: [], galleryPublished: false }` saat galeri disembunyikan. Skor/catatan Sesi 1 tidak pernah dikirim. |
 | `GET` | `/api/submissions/:id/penilaian` | Detail penilaian satu karya tampil dengan **status tiga kondisi**: `{ submissionId, status, scores, note, updatedAt, session1, session2 }`. `status` bernilai `'session1'` bila baru Sesi 1 (Kurasi) terisi (`scores: null`, `session1` memuat skor 3 kriteria), `'final'` bila Sesi 2 sudah terisi (skor akhir 5 kriteria + catatan juri), dan `null` bila belum dinilai sama sekali. Catatan Sesi 1 **tidak** pernah dikirim. 404 bila karya tidak ada atau galeri sedang disembunyikan. |
-| `GET` | `/api/leaderboard` | Leaderboard publik (rekap hasil peserta). Selama `leaderboard_published = 'false'` (default): `{ data: [], leaderboardPublished: false }`. Setelah admin mempublikasikannya: `{ data: [...], leaderboardPublished: true }` berisi `{ submissionId, rank, members, leadName, institution, status, finalScore, createdAt }` (hanya skor final Sesi 2 — tanpa skor/catatan Sesi 1). **Peserta berstatus DIS selalu dikecualikan** dari daftar ini sehingga tidak pernah tampil sebagai pemenang/peringkat aktif. |
+| `GET` | `/api/leaderboard` | Leaderboard publik (rekap hasil peserta). Selama `leaderboard_published = 'false'` (default): `{ data: [], leaderboardPublished: false }`. Setelah admin mempublikasikannya: `{ data: [...], disqualified: [...], leaderboardPublished: true }`. `data` berisi `{ submissionId, rank, members, leadName, institution, status, finalScore, createdAt }` (hanya skor final Sesi 2 — tanpa skor/catatan Sesi 1). **Peserta berstatus DIS selalu dikecualikan** dari `data` sehingga tidak pernah tampil sebagai pemenang/peringkat aktif; mereka dikembalikan terpisah di `disqualified` beserta alasan asli `disqualifiedReason`. |
 
 #### Penilaian (wajib login + role `admin`)
 
@@ -511,16 +511,16 @@ Karya (`submissions`):
   githubUrl: 'https://github.com/tim-baru/repo',    // URL ternormalisasi, atau null (karya lama)
   deploymentUrl: 'https://tim-baru.vercel.app',     // URL ternormalisasi, atau null (karya lama)
   isDisqualified: false,                            // true = berstatus DIS (didiskualifikasi)
+  disqualifiedReason: null,                         // alasan DIS asli (publik & admin; null bila aktif)
+  disqualifiedAt: null,                             // timestamp ISO saat ditandai DIS (publik & admin), atau null
   createdAt: '2026-12-20T05:00:00.000Z',            // ISO-8601
   // khusus respons admin:
   updatedAt: '2026-12-20T06:00:00.000Z',            // atau null
-  disqualifiedReason: null,                         // alasan DIS (audit admin; null bila aktif)
-  disqualifiedAt: null,                             // timestamp ISO saat ditandai DIS, atau null
-  disqualifiedBy: null                              // id admin/juri pelaku (dari JWT), atau null
+  disqualifiedBy: null                              // id admin/juri pelaku (dari JWT), atau null (tidak dikirim ke publik)
 }
 ```
 
-> **Status Diskualifikasi (DIS).** Diskualifikasi bersifat **flag/status**, bukan penghapusan: aksi ini hanya mengubah kolom `disqualified` + menyimpan `disqualified_reason`/`disqualified_at`/`disqualified_by`. Seluruh baris karya, penilaian (`session_scores`), dan arsip `scores` tetap utuh dan aksi dapat dibatalkan (`reinstate`). Endpoint publik hanya mengirim `isDisqualified` (tanpa alasan); peserta DIS dikecualikan dari peringkat/Top 5 dan tidak pernah tampil sebagai pemenang di Leaderboard publik, namun tetap terlihat di rekap admin (dengan label **DIDISKUALIFIKASI (DIS)** beserta alasannya) demi transparansi audit.
+> **Status Diskualifikasi (DIS).** Diskualifikasi bersifat **flag/status**, bukan penghapusan: aksi ini hanya mengubah kolom `disqualified` + menyimpan `disqualified_reason`/`disqualified_at`/`disqualified_by`. Seluruh baris karya, penilaian (`session_scores`), dan arsip `scores` tetap utuh dan aksi dapat dibatalkan (`reinstate`). Endpoint publik mengirim `isDisqualified` beserta alasan asli `disqualifiedReason` (dan `disqualifiedAt`), tetapi **tidak** mengirim `disqualifiedBy` (id pelaku); peserta DIS dikecualikan dari peringkat/Top 5 dan tidak pernah tampil sebagai pemenang di Leaderboard publik, namun ditampilkan pada bagian **Peserta Didiskualifikasi (DIS)** beserta alasannya demi transparansi.
 
 Penilaian disimpan per sesi di tabel `session_scores` (`PRIMARY KEY (submission_id, session)`, satu entri per karya per sesi), dihubungkan ke karya lewat `submission_id` dengan `ON DELETE CASCADE`. Tabel `scores` lama dipertahankan sebagai arsip (backfill non-destruktif ke Sesi 2) dan menjadi fallback baca bagi karya yang belum punya entri `session_scores`.
 
@@ -679,7 +679,7 @@ Fitur **Diskualifikasi** menandai peserta bermasalah **tanpa menghapus atau meng
 - **Jejak audit**: server menyimpan `disqualified_reason` (alasan), `disqualified_at` (timestamp ISO), dan `disqualified_by` (id admin/juri dari klaim JWT) — semua tersimpan permanen di database/volume. Alasan ditampilkan sebagai tooltip pada badge DIS.
 - **Batalkan Diskualifikasi**: tombol **Pulihkan** (ikon `Undo2`) mengembalikan peserta ke status aktif dengan konfirmasi eksplisit; seluruh jejak audit DIS dibersihkan dari status, sedangkan data karya & penilaian tetap utuh.
 - **Filter status**: halaman Karya Peserta & Penilaian menambah tab **Didiskualifikasi**; halaman Leaderboard menambah tab **Didiskualifikasi** pada filter status.
-- **Dampak penilaian**: peserta DIS dikecualikan dari peringkat **Top 5** dan kandidat juara (baik Sesi 1 maupun Final) dan **tidak pernah** tampil di leaderboard publik; tetapi tetap terlihat di rekap admin (dan galeri publik hanya menampilkan penanda `isDisqualified` **tanpa** alasan, agar transparan namun tidak membuka detail sensitif).
+- **Dampak penilaian**: peserta DIS dikecualikan dari peringkat **Top 5** dan kandidat juara (baik Sesi 1 maupun Final) dan **tidak pernah** tampil sebagai pemenang di leaderboard publik; mereka ditampilkan terpisah di bagian **Peserta Didiskualifikasi (DIS)** (leaderboard publik, galeri, dan modal detail) beserta alasan aslinya `disqualifiedReason`, tanpa membuka identitas pelaku `disqualifiedBy`.
 - **Ekspor rekap**: kolom **Status** & **Alasan Diskualifikasi** disertakan pada CSV karya dan kolom **Status Peserta** & **Alasan Diskualifikasi** pada ekspor CSV/JSON leaderboard.
 
 ### Operasi Data Admin

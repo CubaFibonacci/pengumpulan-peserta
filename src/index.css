@@ -3738,6 +3738,19 @@
   line-height: 1.3;
 }
 
+.pdm-dis-reason {
+  margin-top: 0.25rem;
+  color: #912018;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.pdm-dis-reason-label {
+  color: #b42318;
+  font-weight: 800;
+}
+
 .pdm-dis-text {
   margin-top: 0.2rem;
   color: var(--color-muted);
@@ -4570,6 +4583,11 @@
   font-size: 0.72rem;
   font-weight: 600;
   line-height: 1.4;
+}
+
+.lb-row-dis-reason-label {
+  color: #7a1a13;
+  font-weight: 800;
 }
 
 .lb-rank {

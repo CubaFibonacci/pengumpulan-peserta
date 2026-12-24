@@ -40,6 +40,10 @@ import { YouTubeIcon } from './BrandIcons';
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), iframe, [tabindex]:not([tabindex="-1"])';
 
+/** Teks fallback alasan DIS bila server tidak mengirim `disqualifiedReason`. */
+const DEFAULT_DISQUALIFIED_REASON =
+  'Karya dinyatakan didiskualifikasi (DIS) oleh panitia dan tidak masuk perhitungan peringkat.';
+
 async function copyTextToClipboard(text) {
   try {
     if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
@@ -105,11 +109,14 @@ export function ParticipantDetailModal({
     youtubeUrl,
     githubUrl = null,
     deploymentUrl = null,
+    disqualifiedReason = null,
     createdAt,
   } = submission;
   const [primaryName, ...otherNames] = members;
   const namesLabel = members.join(', ');
   const isDisqualified = submission.isDisqualified === true;
+  const disqualifiedReasonText =
+    typeof disqualifiedReason === 'string' ? disqualifiedReason.trim() : '';
 
   // Muat detail penilaian publik karya ini dari server agar status tiga kondisi
   // (Belum Dinilai / Sesi 1 Selesai / Final Selesai) selalu benar — termasuk saat
@@ -315,6 +322,10 @@ export function ParticipantDetailModal({
               </span>
               <div className="min-w-0">
                 <h3 className="pdm-dis-title">Didiskualifikasi (DIS)</h3>
+                <p className="pdm-dis-reason">
+                  <span className="pdm-dis-reason-label">Alasan:</span>{' '}
+                  {disqualifiedReasonText || DEFAULT_DISQUALIFIED_REASON}
+                </p>
                 <p className="pdm-dis-text">
                   Karya ini dinyatakan didiskualifikasi oleh panitia dan tidak dihitung sebagai
                   kandidat juara pada Leaderboard PADECO 2026. Data karya tetap diarsipkan untuk
