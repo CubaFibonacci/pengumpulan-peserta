@@ -126,8 +126,9 @@ export function createPublicRouter({ repo, config }) {
   // Leaderboard publik (rekap hasil peserta). Hanya tersedia setelah admin
   // mempublikasikannya (`leaderboard_published` = true). Sebelum itu,
   // endpoint ini tidak mengirim peringkat/nama peserta apa pun.
-  // Endpoint ini hanya memuat skor final Sesi 2 — skor & catatan Sesi 1
-  // (kurasi) bersifat internal admin dan tidak pernah dikirim ke publik.
+  // Menyertakan `session1Score` (skala 0–100), `session2Score`/`finalScore`,
+  // dan `status` (`final` / `session1` / `unscored`); catatan Sesi 1 bersifat
+  // internal admin dan tidak pernah dikirim ke publik.
   router.get('/leaderboard', (req, res) => {
     const leaderboardPublished = repo.isLeaderboardPublished();
     if (!leaderboardPublished) {
@@ -136,7 +137,7 @@ export function createPublicRouter({ repo, config }) {
 
     const entries = buildPublicLeaderboard({
       submissions: repo.listPublicSubmissions(),
-      publicScores: repo.listPublicScores(),
+      publicScores: repo.listPublicScoreDetails(),
     });
     return res.status(200).json({ data: entries, leaderboardPublished: true });
   });

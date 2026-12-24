@@ -250,9 +250,26 @@ describe('leaderboard — publikasi & proteksi data publik', () => {
     expect(JSON.stringify(res.body)).not.toContain('Nama Peserta Rahasia');
   });
 
-  it('setelah dipublikasikan mengirim peringkat publik tanpa skor/catatan Sesi 1', async () => {
+  it('setelah dipublikasikan mengirim skor Sesi 1/Final & status tanpa catatan internal Sesi 1', async () => {
     const { app, db, repo } = await createTestContext();
-    insertSubmission(db, { id: 'sub-1', members: ['Tim Satu'], institution: 'SMAN 1 Cilegon' });
+    insertSubmission(db, {
+      id: 'sub-1',
+      members: ['Tim Satu'],
+      institution: 'SMAN 1 Cilegon',
+      createdAt: '2026-12-20T01:00:00.000Z',
+    });
+    insertSubmission(db, {
+      id: 'sub-2',
+      members: ['Tim Kurasi'],
+      institution: 'SMAN 2 Cilegon',
+      createdAt: '2026-12-20T02:00:00.000Z',
+    });
+    insertSubmission(db, {
+      id: 'sub-3',
+      members: ['Tim Baru'],
+      institution: 'SMAN 3 Cilegon',
+      createdAt: '2026-12-20T03:00:00.000Z',
+    });
     repo.upsertSessionScore(
       'sub-1',
       1,
@@ -268,6 +285,12 @@ describe('leaderboard — publikasi & proteksi data publik', () => {
       },
       1,
     );
+    repo.upsertSessionScore(
+      'sub-2',
+      1,
+      { scores: { liveDemo: 90, functionality: 80, uiux: 70 }, note: 'rahasia kurasi tim 2' },
+      1,
+    );
 
     const { cookie } = await loginAdmin(app);
     await request(app)
@@ -281,31 +304,65 @@ describe('leaderboard — publikasi & proteksi data publik', () => {
     const res = await request(app).get('/api/leaderboard');
     expect(res.status).toBe(200);
     expect(res.body.leaderboardPublished).toBe(true);
-    expect(res.body.data).toHaveLength(1);
+    expect(res.body.data).toHaveLength(3);
 
-    const entry = res.body.data[0];
-    expect(entry).toMatchObject({
+    const expectedKeys = [
+      'createdAt',
+      'finalScore',
+      'institution',
+      'leadName',
+      'members',
+      'rank',
+      'session1Score',
+      'session2Score',
+      'status',
+      'submissionId',
+    ].sort();
+
+    const byId = new Map(res.body.data.map((entry) => [entry.submissionId, entry]));
+    for (const entry of res.body.data) {
+      expect(Object.keys(entry).sort()).toEqual(expectedKeys);
+    }
+
+    const finalEntry = byId.get('sub-1');
+    expect(finalEntry).toMatchObject({
       submissionId: 'sub-1',
       rank: 1,
       leadName: 'Tim Satu',
       institution: 'SMAN 1 Cilegon',
       status: 'final',
     });
-    expect(entry.finalScore).toBeCloseTo(91.05, 5);
-    expect(Object.keys(entry).sort()).toEqual(
-      [
-        'createdAt',
-        'finalScore',
-        'institution',
-        'leadName',
-        'members',
-        'rank',
-        'status',
-        'submissionId',
-      ].sort(),
-    );
+    expect(finalEntry.session1Score).toBeCloseTo((70 * 30 + 60 * 20 + 50 * 10) / 60, 5);
+    expect(finalEntry.session2Score).toBeCloseTo(91.05, 5);
+    expect(finalEntry.finalScore).toBeCloseTo(91.05, 5);
+
+    const session1Entry = byId.get('sub-2');
+    expect(session1Entry).toMatchObject({
+      submissionId: 'sub-2',
+      rank: null,
+      leadName: 'Tim Kurasi',
+      institution: 'SMAN 2 Cilegon',
+      status: 'session1',
+      session2Score: null,
+      finalScore: null,
+    });
+    expect(session1Entry.session1Score).toBeCloseTo((90 * 30 + 80 * 20 + 70 * 10) / 60, 5);
+
+    const unscoredEntry = byId.get('sub-3');
+    expect(unscoredEntry).toMatchObject({
+      submissionId: 'sub-3',
+      rank: null,
+      leadName: 'Tim Baru',
+      institution: 'SMAN 3 Cilegon',
+      status: 'unscored',
+      session1Score: null,
+      session2Score: null,
+      finalScore: null,
+    });
+
     expect(JSON.stringify(res.body)).not.toContain('catatan kurasi internal');
-    expect(JSON.stringify(res.body)).not.toContain('session1');
+    expect(JSON.stringify(res.body)).not.toContain('rahasia kurasi tim 2');
+    expect(JSON.stringify(res.body)).not.toContain('note');
   });
 });
 

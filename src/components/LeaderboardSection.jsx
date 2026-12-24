@@ -1,6 +1,7 @@
 import {
   Building2,
   CheckCircle2,
+  ClipboardCheck,
   Clock,
   Crown,
   Inbox,
@@ -40,19 +41,46 @@ function RankBadge({ rank }) {
   );
 }
 
+function isValidScore(value) {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function resolveEntryDisplay(entry) {
+  const finalValue = isValidScore(entry?.finalScore)
+    ? entry.finalScore
+    : isValidScore(entry?.session2Score)
+      ? entry.session2Score
+      : null;
+  const session1Value = isValidScore(entry?.session1Score) ? entry.session1Score : null;
+
+  if (entry?.status === 'final' || (entry?.status !== 'session1' && finalValue !== null)) {
+    return { status: 'final', score: finalValue, label: 'Skor Final (Sesi 2)' };
+  }
+  if (entry?.status === 'session1' || session1Value !== null) {
+    return { status: 'session1', score: session1Value, label: 'Skor Sesi 1 (Kurasi)' };
+  }
+  return { status: 'unscored', score: null, label: 'Belum Dinilai' };
+}
+
 function StatusBadge({ status }) {
-  const isFinal = status === 'final';
-  const Icon = isFinal ? CheckCircle2 : Clock;
+  const normalizedStatus =
+    status === 'final' ? 'final' : status === 'session1' ? 'session1' : 'unscored';
+  const Icon =
+    normalizedStatus === 'final'
+      ? CheckCircle2
+      : normalizedStatus === 'session1'
+        ? ClipboardCheck
+        : Clock;
   return (
-    <span className={`lb-status ${isFinal ? 'is-final' : 'is-unscored'}`}>
+    <span className={`lb-status is-${normalizedStatus}`}>
       <Icon size={12} strokeWidth={2.6} aria-hidden="true" />
-      <span>{getScoreStatusLabel(isFinal ? 'final' : 'unscored')}</span>
+      <span>{getScoreStatusLabel(normalizedStatus)}</span>
     </span>
   );
 }
 
 function scoreText(score) {
-  return typeof score === 'number' && Number.isFinite(score) ? formatAverageScore(score) : '—';
+  return isValidScore(score) ? formatAverageScore(score) : '--';
 }
 
 function PodiumCard({ entry, onOpen }) {
@@ -61,6 +89,7 @@ function PodiumCard({ entry, onOpen }) {
   const lead = entry?.leadName || members[0] || 'Tanpa nama';
   const membersLabel = members.length > 0 ? members.join(', ') : lead;
   const rank = entry?.rank;
+  const display = resolveEntryDisplay(entry);
 
   return (
     <li className={`lb-podium-card ${rankTone(rank)}`}>
@@ -92,15 +121,15 @@ function PodiumCard({ entry, onOpen }) {
       </p>
 
       <div className="lb-podium-score">
-        <p className="lb-podium-score-label">Skor Final (Sesi 2)</p>
+        <p className="lb-podium-score-label">{display.label}</p>
         <p className="lb-podium-score-value">
-          <strong>{scoreText(entry?.finalScore)}</strong>
+          <strong>{scoreText(display.score)}</strong>
           <span>/ 100</span>
         </p>
       </div>
 
       <div className="lb-podium-badge">
-        <StatusBadge status={entry?.status} />
+        <StatusBadge status={display.status} />
       </div>
     </li>
   );
@@ -111,6 +140,7 @@ function LeaderboardRow({ entry, onOpen }) {
   const members = Array.isArray(entry?.members) ? entry.members : [];
   const lead = entry?.leadName || members[0] || 'Tanpa nama';
   const membersLabel = members.length > 0 ? members.join(', ') : lead;
+  const display = resolveEntryDisplay(entry);
 
   return (
     <li className="lb-row">
@@ -138,11 +168,11 @@ function LeaderboardRow({ entry, onOpen }) {
       </div>
 
       <div className="lb-row-meta">
-        <span className="lb-row-score">
-          <strong>{scoreText(entry?.finalScore)}</strong>
+        <span className="lb-row-score" title={display.label}>
+          <strong>{scoreText(display.score)}</strong>
           <span>/ 100</span>
         </span>
-        <StatusBadge status={entry?.status} />
+        <StatusBadge status={display.status} />
       </div>
     </li>
   );
@@ -181,9 +211,9 @@ export function LeaderboardSection({
   const canLink = typeof onOpenParticipant === 'function' && list.length > 0;
   const openEntry = canLink
     ? (entry) => {
-        const target = list.find((item) => item?.id === entry?.submissionId);
-        if (target) onOpenParticipant(target);
-      }
+      const target = list.find((item) => item?.id === entry?.submissionId);
+      if (target) onOpenParticipant(target);
+    }
     : null;
 
   const ranked = safeEntries.filter((entry) => typeof entry?.rank === 'number' && entry.rank >= 1);

@@ -377,10 +377,12 @@ export function buildAdminLeaderboard({
 /**
  * Data leaderboard aman untuk endpoint publik.
  *
- * Hanya menerima skor final Sesi 2 (record publik) dan tidak pernah
- * mengembalikan catatan juri, skor Sesi 1, maupun atribut internal admin.
- * Peserta yang belum memiliki skor final tetap tampil dengan `rank: null`
- * dan `finalScore: null` agar rekap seluruh peserta tetap utuh.
+ * Mengembalikan skor Sesi 1 (`session1Score`, skala 0–100), skor Sesi 2
+ * (`session2Score` / `finalScore`, skala 0–100), dan status tiga kondisi
+ * (`'final'` / `'session1'` / `'unscored'`). Tidak pernah mengembalikan
+ * catatan juri, catatan kurasi internal Sesi 1, maupun atribut internal admin.
+ * Peserta yang baru dinilai Sesi 1 tetap tampil dengan `rank: null` dan
+ * `session1Score` terisi agar rekap seluruh peserta tetap akurat.
  *
  * @param {{ submissions?: Array<object>, publicScores?: Array<object> }} [options]
  */
@@ -392,19 +394,31 @@ export function buildPublicLeaderboard({ submissions = [], publicScores = [] } =
     }
   }
 
-  // Hanya skor Sesi 2 yang diizinkan untuk publik; record publik berbentuk
-  // legacy `{ scores, note, updatedAt }` sehingga dipetakan ke Sesi 2.
   // Peserta berstatus DIS dikecualikan sepenuhnya dari leaderboard publik agar
   // tidak pernah tampil sebagai pemenang/peringkat aktif (tetap ada di rekap admin).
+  // Catatan Sesi 1 tidak pernah diteruskan ke publik.
   const internal = (Array.isArray(submissions) ? submissions : [])
     .filter((submission) => submission?.isDisqualified !== true && submission?.disqualified !== 1)
     .map((submission) => {
       const record = scoreById.get(submission.id) ?? null;
-      const publicRecord =
-        record && record.scores !== undefined && !record.session2
-          ? { session2: { scores: record.scores, note: record.note, updatedAt: record.updatedAt } }
-          : { session2: record?.session2 ?? null };
-      return makeInternalEntry(submission, publicRecord);
+      const session1 = record?.session1?.scores
+        ? {
+            scores: record.session1.scores,
+            updatedAt: record.session1.updatedAt ?? null,
+          }
+        : null;
+      const session2 = record?.session2?.scores
+        ? {
+            scores: record.session2.scores,
+            updatedAt: record.session2.updatedAt ?? null,
+          }
+        : record && record.scores !== undefined && record.scores !== null
+          ? {
+              scores: record.scores,
+              updatedAt: record.updatedAt ?? null,
+            }
+          : null;
+      return makeInternalEntry(submission, { session1, session2 });
     });
 
   return rankInternalEntries(internal, 'final').map((entry) => ({
@@ -413,7 +427,9 @@ export function buildPublicLeaderboard({ submissions = [], publicScores = [] } =
     members: entry.members,
     leadName: entry.leadName,
     institution: entry.institution,
-    status: entry.status === 'final' ? 'final' : 'unscored',
+    status: entry.status,
+    session1Score: entry.session1Score,
+    session2Score: entry.finalScore,
     finalScore: entry.finalScore,
     createdAt: entry.createdAt,
   }));

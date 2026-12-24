@@ -280,7 +280,9 @@ export async function updateLeaderboardPublished(enabled) {
 
 /**
  * Leaderboard publik (`GET /api/leaderboard`). Mengembalikan daftar kosong
- * selama admin belum mempublikasikannya; hanya memuat skor final Sesi 2.
+ * selama admin belum mempublikasikannya; memuat `session1Score`,
+ * `session2Score`/`finalScore`, serta `status` (`final` / `session1` / `unscored`)
+ * tanpa catatan internal admin.
  *
  * @param {{ signal?: AbortSignal }} [options]
  * @returns {Promise<{ entries: Array<object>, leaderboardPublished: boolean }>}

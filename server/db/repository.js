@@ -557,6 +557,42 @@ export function createRepository(db) {
     );
   }
 
+  /**
+   * Daftar penilaian publik lengkap (Sesi 1 Kurasi & Final Sesi 2) tanpa
+   * catatan internal Sesi 1 maupun kolom audit `scored_by`. Dipakai oleh
+   * `GET /api/leaderboard` agar peserta yang baru dinilai Sesi 1 tetap
+   * menampilkan skor Sesi 1 dan status `'session1'`.
+   */
+  function listPublicScoreDetails() {
+    const bySubmission = new Map();
+    const ensure = (submissionId) => {
+      let entry = bySubmission.get(submissionId);
+      if (!entry) {
+        entry = { session1: null, session2: null, legacy: null };
+        bySubmission.set(submissionId, entry);
+      }
+      return entry;
+    };
+
+    for (const row of db.prepare('SELECT * FROM session_scores').all()) {
+      const entry = ensure(row.submission_id);
+      if (row.session === 1) entry.session1 = row;
+      else if (row.session === 2) entry.session2 = row;
+    }
+    for (const row of db.prepare('SELECT * FROM scores').all()) {
+      ensure(row.submission_id).legacy = row;
+    }
+
+    const records = [];
+    for (const [submissionId, entry] of bySubmission) {
+      const record = toPublicScoreDetail(submissionId, entry.session1, entry.session2, entry.legacy);
+      if (record) records.push(record);
+    }
+    return records.sort((a, b) =>
+      String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')),
+    );
+  }
+
   /** Penilaian lengkap untuk admin: sesi 1, sesi 2, dan fallback skor lama. */
   function getAdminScore(submissionId) {
     return toAdminScore(
@@ -670,6 +706,7 @@ export function createRepository(db) {
     // Penilaian
     getPublicScore,
     listPublicScores,
+    listPublicScoreDetails,
     getAdminScore,
     listAdminScores,
     upsertSessionScore,

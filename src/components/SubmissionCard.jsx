@@ -54,9 +54,8 @@ export function SubmissionCard({
   return (
     <article
       data-submission-id={submission.id}
-      className={`submission-card ${viewMode === 'list' ? 'is-list' : 'is-grid'} ${
-        highlighted ? 'is-highlighted' : ''
-      }`}
+      className={`submission-card ${viewMode === 'list' ? 'is-list' : 'is-grid'} ${highlighted ? 'is-highlighted' : ''
+        }`}
     >
       <div className="card-media">
         <button
