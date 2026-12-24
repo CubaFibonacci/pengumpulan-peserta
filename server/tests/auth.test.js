@@ -51,11 +51,17 @@ describe('seed akun admin', () => {
     expect(Object.keys(again)).toEqual(['admin']);
     expect(db.prepare('SELECT COUNT(*) AS total FROM users').get().total).toBe(before);
     expect(db.prepare('SELECT COUNT(*) AS total FROM submissions').get().total).toBe(1);
-    expect(db.prepare('SELECT COUNT(*) AS total FROM scores').get().total).toBe(1);
+    expect(db.prepare('SELECT COUNT(*) AS total FROM scores').get().total).toBe(0);
+    expect(db.prepare('SELECT COUNT(*) AS total FROM session_scores').get().total).toBe(1);
 
     const score = repo.getPublicScore('sub-1');
     expect(score.scores).toEqual(VALID_SCORE_PAYLOAD.scores);
     expect(score.note).toBe(VALID_SCORE_PAYLOAD.note);
+    expect(repo.getAdminScore('sub-1')).toMatchObject({
+      submissionId: 'sub-1',
+      session1: null,
+      session2: { scores: VALID_SCORE_PAYLOAD.scores, note: VALID_SCORE_PAYLOAD.note },
+    });
 
     // Tabel khusus demo dari versi lama tidak pernah dibuat ulang.
     expect(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'score_defaults'").get()).toBeUndefined();

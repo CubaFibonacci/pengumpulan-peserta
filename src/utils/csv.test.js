@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   escapeCsvValue,
+  getSubmissionStatusLabel,
   getWibDateStamp,
   submissionsToCsv,
   SUBMISSION_CSV_HEADERS,
@@ -91,6 +92,18 @@ describe('submissionsToCsv', () => {
       deploymentUrl: null,
       createdAt: '2026-12-18T10:15:00+07:00',
     },
+    {
+      id: 'sub-3',
+      members: ['Tim Diskualifikasi'],
+      institution: 'SMK Negeri 1 Cilegon',
+      youtubeId: 'R6MlUcmOul8',
+      youtubeUrl: 'https://www.youtube.com/watch?v=R6MlUcmOul8',
+      githubUrl: 'https://github.com/tim-dis/repo',
+      deploymentUrl: 'https://tim-dis.vercel.app',
+      isDisqualified: true,
+      disqualifiedReason: 'Pelanggaran periode pengerjaan 17-23 Desember 2026.',
+      createdAt: '2026-12-17T10:15:00+07:00',
+    },
   ];
 
   it('menyertakan BOM UTF-8 dan header kolom', () => {
@@ -115,11 +128,20 @@ describe('submissionsToCsv', () => {
     expect(participant[9]).toBe('https://nusantara.vercel.app');
     expect(participant[10]).toBe('2026-12-19T19:42:00+07:00');
     expect(participant[11]).toBe('19 Des 2026, 19.42 WIB');
+    expect(participant[12]).toBe('Aktif');
+    expect(participant[13]).toBe('');
 
     const legacy = parseCsvLine(lines[2]);
     expect(legacy).toHaveLength(SUBMISSION_CSV_HEADERS.length);
     expect(legacy[8]).toBe('');
     expect(legacy[9]).toBe('');
+    expect(legacy[12]).toBe('Aktif');
+
+    // Peserta berstatus DIS diekspor dengan label & alasan diskualifikasi.
+    const disqualified = parseCsvLine(lines[3]);
+    expect(disqualified).toHaveLength(SUBMISSION_CSV_HEADERS.length);
+    expect(disqualified[12]).toBe('DIDISKUALIFIKASI (DIS)');
+    expect(disqualified[13]).toBe('Pelanggaran periode pengerjaan 17-23 Desember 2026.');
   });
 
   it('aman untuk daftar kosong', () => {
@@ -128,12 +150,20 @@ describe('submissionsToCsv', () => {
     expect(submissionsToCsv(null).slice(1).split('\r\n')).toHaveLength(1);
   });
 
-  it('memakai 12 kolom dengan tautan sebelum tanggal unggah', () => {
-    expect(SUBMISSION_CSV_HEADERS).toHaveLength(12);
+  it('memakai 14 kolom: tautan, tanggal unggah, lalu status & alasan diskualifikasi', () => {
+    expect(SUBMISSION_CSV_HEADERS).toHaveLength(14);
     expect(SUBMISSION_CSV_HEADERS[8]).toBe('Link Repository GitHub');
     expect(SUBMISSION_CSV_HEADERS[9]).toBe('Link Deployment / Demo Live');
     expect(SUBMISSION_CSV_HEADERS[10]).toBe('Tanggal Unggah (ISO)');
     expect(SUBMISSION_CSV_HEADERS[11]).toBe('Tanggal Unggah (WIB)');
+    expect(SUBMISSION_CSV_HEADERS[12]).toBe('Status');
+    expect(SUBMISSION_CSV_HEADERS[13]).toBe('Alasan Diskualifikasi');
+  });
+
+  it('getSubmissionStatusLabel membedakan peserta aktif dan DIS', () => {
+    expect(getSubmissionStatusLabel({})).toBe('Aktif');
+    expect(getSubmissionStatusLabel({ isDisqualified: false })).toBe('Aktif');
+    expect(getSubmissionStatusLabel({ isDisqualified: true })).toBe('DIDISKUALIFIKASI (DIS)');
   });
 });
 

@@ -16,6 +16,7 @@ import { createAuthRouter } from './routes/auth.js';
 import { createPublicRouter } from './routes/public.js';
 import { createPenilaianRouter } from './routes/penilaian.js';
 import { createAdminRouter } from './routes/admin.js';
+import { createDisqualificationHandlers } from './routes/disqualification.js';
 
 function buildHelmetOptions(config) {
   if (!config.serveFrontend) {
@@ -104,6 +105,13 @@ export function createApp({ config, db, loginRateLimitOverrides } = {}) {
   app.use('/api/auth', createAuthRouter({ repo, config, loginRateLimiter, requireAuth }));
   app.use('/api/penilaian', createPenilaianRouter({ repo, requireAuth, requireAdmin }));
   app.use('/api/admin', createAdminRouter({ repo, requireAuth, requireAdmin }));
+
+  // Alias jalur diskualifikasi yang diminta (mis. `PATCH /api/submissions/:id/disqualify`).
+  // Tetap dilindungi JWT admin; hanya mengubah flag status + jejak audit (tanpa hapus data).
+  const { disqualify, reinstate } = createDisqualificationHandlers({ repo });
+  app.patch('/api/submissions/:id/disqualify', requireAuth, requireAdmin, disqualify);
+  app.patch('/api/submissions/:id/reinstate', requireAuth, requireAdmin, reinstate);
+
   app.use('/api', createPublicRouter({ repo, config }));
 
   // Endpoint API yang tidak dikenal tetap mengembalikan JSON 404.

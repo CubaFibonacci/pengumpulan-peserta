@@ -62,6 +62,8 @@ describe('seed hanya membuat akun admin (tanpa data dummy)', () => {
     expect(db.prepare('SELECT COUNT(*) AS total FROM users').get().total).toBe(1);
     expect(db.prepare('SELECT COUNT(*) AS total FROM submissions').get().total).toBe(0);
     expect(db.prepare('SELECT COUNT(*) AS total FROM scores').get().total).toBe(0);
+    expect(db.prepare('SELECT COUNT(*) AS total FROM session_scores').get().total).toBe(0);
+    expect(tableExists(db, 'session_scores')).toBe(true);
 
     const submissionColumns = tableColumns(db, 'submissions');
     expect(submissionColumns).toEqual(
@@ -80,6 +82,7 @@ describe('seed hanya membuat akun admin (tanpa data dummy)', () => {
     expect(result.admin.created).toBe(true);
     expect(db.prepare('SELECT COUNT(*) AS total FROM submissions').get().total).toBe(0);
     expect(db.prepare('SELECT COUNT(*) AS total FROM scores').get().total).toBe(0);
+    expect(db.prepare('SELECT COUNT(*) AS total FROM session_scores').get().total).toBe(0);
     expect(tableExists(db, 'score_defaults')).toBe(false);
     db.close();
   });
@@ -223,7 +226,7 @@ describe('migrasi database versi lama (masih ada data & skema demo)', () => {
     return db;
   }
 
-  it('menambah kolom tautan nullable, menghapus baris demo + skor terkait, dan mempertahankan peserta & admin', () => {
+  it('menambah kolom & tabel secara aditif, mem-backfill skor lama ke Sesi 2 tanpa menghapus data apa pun', () => {
     const db = createLegacyDatabase();
     migrate(db);
 
@@ -234,23 +237,57 @@ describe('migrasi database versi lama (masih ada data & skema demo)', () => {
     expect(legacyRow.github_url).toBeNull();
     expect(legacyRow.deployment_url).toBeNull();
 
-    // Baris demo & skornya terhapus; peserta asli (karya + skor) & admin bertahan.
+    // Migrasi non-destruktif: baris demo, skor lama, score_defaults, dan indeks lama tetap utuh.
     expect(db.prepare('SELECT id FROM submissions ORDER BY id').all().map((r) => r.id)).toEqual([
+      'demo-1',
+      'demo-2',
       'sub-peserta',
       'sub-peserta-2',
     ]);
     expect(db.prepare('SELECT submission_id FROM scores ORDER BY submission_id').all().map((r) => r.submission_id)).toEqual([
+      'demo-1',
+      'demo-2',
       'sub-peserta',
     ]);
     expect(db.prepare('SELECT live_demo FROM scores WHERE submission_id = ?').get('sub-peserta').live_demo).toBe(70);
-    expect(db.prepare('SELECT username FROM users').all()).toEqual([{ username: 'admin' }]);
-
-    // Peninggalan fitur demo hilang.
-    expect(tableExists(db, 'score_defaults')).toBe(false);
+    expect(db.prepare('SELECT COUNT(*) AS total FROM score_defaults').get().total).toBe(1);
     expect(
       db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_submissions_visibility'").get(),
-    ).toBeUndefined();
-    expect(db.prepare('SELECT COUNT(*) AS total FROM submissions WHERE is_demo = 1').get().total).toBe(0);
+    ).toBeTruthy();
+    expect(db.prepare('SELECT COUNT(*) AS total FROM submissions WHERE is_demo = 1').get().total).toBe(2);
+    expect(db.prepare('SELECT username FROM users').all()).toEqual([{ username: 'admin' }]);
+
+    // Backfill ke session_scores sesi 2 (termasuk baris demo) dengan nilai, catatan, dan waktu asli.
+    const sessionRows = db
+      .prepare('SELECT * FROM session_scores ORDER BY submission_id')
+      .all();
+    expect(sessionRows).toHaveLength(3);
+    expect(sessionRows.map((row) => [row.submission_id, row.session])).toEqual([
+      ['demo-1', 2],
+      ['demo-2', 2],
+      ['sub-peserta', 2],
+    ]);
+    expect(sessionRows.find((row) => row.submission_id === 'sub-peserta')).toMatchObject({
+      live_demo: 70,
+      technical: 71,
+      functionality: 72,
+      presentation: 73,
+      uiux: 74,
+      note: 'Penilaian peserta asli.',
+      scored_by: null,
+      updated_at: '2026-12-12T10:00:00.000Z',
+    });
+    expect(sessionRows.find((row) => row.submission_id === 'demo-1')).toMatchObject({
+      live_demo: 92,
+      technical: 88,
+      functionality: 90,
+      presentation: 87,
+      uiux: 89,
+      note: 'Skor bawaan demo.',
+      updated_at: '2026-12-19T19:00:00.000Z',
+    });
+    // Tidak ada baris Sesi 1 yang dibuat dari data lama.
+    expect(db.prepare('SELECT COUNT(*) AS total FROM session_scores WHERE session = 1').get().total).toBe(0);
 
     // Repository baru membaca data lama tanpa error (tautan null).
     const repo = createRepository(db);
@@ -259,6 +296,11 @@ describe('migrasi database versi lama (masih ada data & skema demo)', () => {
       githubUrl: null,
       deploymentUrl: null,
       members: ['Peserta Asli', 'Rekan'],
+    });
+    expect(repo.getPublicScore('sub-peserta')).toMatchObject({
+      submissionId: 'sub-peserta',
+      scores: { liveDemo: 70, technical: 71, functionality: 72, presentation: 73, uiux: 74 },
+      note: 'Penilaian peserta asli.',
     });
 
     // Karya baru dengan tautan dapat disimpan di database hasil migrasi.
@@ -275,21 +317,51 @@ describe('migrasi database versi lama (masih ada data & skema demo)', () => {
       deploymentUrl: 'https://tim-baru.vercel.app',
     });
 
-    // Penilaian baru juga bisa disimpan (kolom is_default lama tetap punya default 0).
+    // Penilaian baru menulis ke session_scores (bukan menambah arsip `scores`).
     expect(() =>
       repo.upsertScore(created.id, { scores: { liveDemo: 80, technical: 80, functionality: 80, presentation: 80, uiux: 80 }, note: 'Oke.' }, 1),
     ).not.toThrow();
+    expect(
+      db.prepare('SELECT COUNT(*) AS total FROM session_scores WHERE submission_id = ? AND session = 2').get(created.id).total,
+    ).toBe(1);
+    expect(db.prepare('SELECT COUNT(*) AS total FROM scores WHERE submission_id = ?').get(created.id).total).toBe(0);
 
-    // Menjalankan migrate lagi aman & idempoten.
+    // Menjalankan migrate lagi aman & idempoten (tidak menggandakan baris / mengubah data).
     expect(() => migrate(db)).not.toThrow();
-    expect(db.prepare('SELECT COUNT(*) AS total FROM submissions').get().total).toBe(3);
-    expect(db.prepare('SELECT COUNT(*) AS total FROM scores').get().total).toBe(2);
+    expect(() => migrate(db)).not.toThrow();
+    expect(db.prepare('SELECT COUNT(*) AS total FROM submissions').get().total).toBe(5);
+    expect(db.prepare('SELECT COUNT(*) AS total FROM scores').get().total).toBe(3);
+    expect(db.prepare('SELECT COUNT(*) AS total FROM session_scores').get().total).toBe(4);
+    expect(db.prepare('SELECT COUNT(*) AS total FROM score_defaults').get().total).toBe(1);
     expect(db.prepare('SELECT COUNT(*) AS total FROM users').get().total).toBe(1);
 
     db.close();
   });
 
-  it('seed setelah migrasi database lama hanya memperbarui akun admin tanpa mengutak-atik karya peserta', async () => {
+  it('tidak mem-backfill baris skor lama yang tidak valid, tetapi baris arsipnya tetap dipertahankan', () => {
+    const db = createLegacyDatabase();
+    db.prepare(
+      `INSERT INTO scores
+         (submission_id, live_demo, technical, functionality, presentation, uiux, note, is_default, scored_by, updated_at)
+       VALUES ('sub-peserta-2', 101, 70, 70, 70, 70, 'Skor korup.', 0, NULL, '2026-12-13T10:00:00.000Z')`,
+    ).run();
+
+    migrate(db);
+
+    expect(
+      db.prepare('SELECT COUNT(*) AS total FROM session_scores WHERE submission_id = ?').get('sub-peserta-2').total,
+    ).toBe(0);
+    expect(db.prepare('SELECT COUNT(*) AS total FROM session_scores').get().total).toBe(3);
+    expect(db.prepare('SELECT COUNT(*) AS total FROM scores').get().total).toBe(4);
+    expect(db.prepare('SELECT live_demo FROM scores WHERE submission_id = ?').get('sub-peserta-2').live_demo).toBe(101);
+
+    const repo = createRepository(db);
+    expect(repo.getPublicScore('sub-peserta-2')).toBeNull();
+    expect(repo.getAdminScore('sub-peserta-2')).toBeNull();
+    db.close();
+  });
+
+  it('seed setelah migrasi database lama hanya memastikan akun admin tanpa menyentuh karya & penilaian', async () => {
     const db = createLegacyDatabase();
     migrate(db);
 
@@ -298,10 +370,14 @@ describe('migrasi database versi lama (masih ada data & skema demo)', () => {
     expect(result.admin.created).toBe(false);
     expect(db.prepare('SELECT COUNT(*) AS total FROM users').get().total).toBe(1);
     expect(db.prepare('SELECT id FROM submissions ORDER BY id').all().map((r) => r.id)).toEqual([
+      'demo-1',
+      'demo-2',
       'sub-peserta',
       'sub-peserta-2',
     ]);
-    expect(db.prepare('SELECT COUNT(*) AS total FROM scores').get().total).toBe(1);
+    expect(db.prepare('SELECT COUNT(*) AS total FROM scores').get().total).toBe(3);
+    expect(db.prepare('SELECT COUNT(*) AS total FROM session_scores').get().total).toBe(3);
+    expect(db.prepare('SELECT COUNT(*) AS total FROM score_defaults').get().total).toBe(1);
     db.close();
   });
 });

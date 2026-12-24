@@ -19,17 +19,24 @@ import { ApiError, apiRequest } from './api';
  *    youtubeUrl: string,
  *    githubUrl: string | null,   // null untuk karya lama yang belum punya tautan
  *    deploymentUrl: string | null,
+ *    isDisqualified: boolean,    // true = berstatus DIS (didiskualifikasi)
  *    createdAt: string,          // ISO-8601
- *    updatedAt?: string | null   // hanya pada respons admin
+ *    updatedAt?: string | null,  // hanya pada respons admin
+ *    disqualifiedReason?: string | null, // hanya pada respons admin (alasan DIS)
+ *    disqualifiedAt?: string | null,     // hanya pada respons admin (timestamp DIS)
+ *    disqualifiedBy?: number | null      // hanya pada respons admin (id pelaku DIS)
  *  }
  *
- *  Penilaian:
+ *  Penilaian admin (2 sesi):
  *  {
  *    submissionId: string,
- *    scores: { liveDemo, technical, functionality, presentation, uiux }, // 0–100
- *    note: string,
- *    updatedAt: string           // ISO-8601
+ *    session1: { scores: { liveDemo, functionality, uiux }, note: string, updatedAt: string } | null,
+ *    session2: { scores: { liveDemo, functionality, uiux, technical, presentation }, note: string, updatedAt: string } | null,
+ *    updatedAt: string | null
  *  }
+ *
+ *  Endpoint publik hanya mengembalikan skor final Sesi 2 dalam bentuk lama:
+ *  { submissionId, scores: { liveDemo, technical, functionality, presentation, uiux }, note, updatedAt }
  *
  *  Validasi penuh (format, rentang nilai, URL YouTube/GitHub/deployment, XSS) dilakukan server.
  *  Error validasi 422 dipetakan ke `SubmissionValidationError` /
@@ -57,6 +64,18 @@ export class ScoreValidationError extends Error {
   constructor(fieldErrors, message = 'Penilaian belum valid.') {
     super(message);
     this.name = 'ScoreValidationError';
+    this.fieldErrors = fieldErrors;
+  }
+}
+
+export class DisqualificationValidationError extends Error {
+  /**
+   * @param {Record<string, string>} fieldErrors
+   * @param {string} [message]
+   */
+  constructor(fieldErrors, message = 'Alasan diskualifikasi belum valid.') {
+    super(message);
+    this.name = 'DisqualificationValidationError';
     this.fieldErrors = fieldErrors;
   }
 }
@@ -212,6 +231,68 @@ export async function updateGalleryPublished(enabled) {
   return { galleryPublished: data?.galleryPublished === true };
 }
 
+// ---------------------------------------------------------------------------
+//  Leaderboard & rekap hasil peserta
+// ---------------------------------------------------------------------------
+
+/**
+ * Mengambil data leaderboard lengkap untuk dashboard admin (`GET /api/admin/leaderboard`).
+ * Endpoint ini dilindungi JWT admin dan memuat peringkat (dengan tie-breaker
+ * deterministik), ringkasan statistik, serta rincian kedua sesi penilaian.
+ *
+ * @param {{ mode?: 'final' | 'session1', signal?: AbortSignal }} [options]
+ * @returns {Promise<{ leaderboard: object | null, leaderboardPublished: boolean }>}
+ */
+export async function fetchAdminLeaderboard({ mode = 'final', signal } = {}) {
+  const payload = await apiRequest(
+    `/api/admin/leaderboard?mode=${encodeURIComponent(mode === 'session1' ? 'session1' : 'final')}`,
+    { signal },
+  );
+  return {
+    leaderboard: unwrapData(payload),
+    leaderboardPublished: payload?.leaderboardPublished === true,
+  };
+}
+
+/**
+ * Status publikasi leaderboard untuk dashboard admin (`GET /api/admin/settings/leaderboard`).
+ * @returns {Promise<{ leaderboardPublished: boolean }>}
+ */
+export async function fetchLeaderboardSettings() {
+  const data = unwrapData(await apiRequest('/api/admin/settings/leaderboard'));
+  return { leaderboardPublished: data?.leaderboardPublished === true };
+}
+
+/**
+ * Mempublikasikan / menyembunyikan leaderboard dari publik (khusus admin).
+ * @param {boolean} enabled
+ * @returns {Promise<{ leaderboardPublished: boolean }>}
+ */
+export async function updateLeaderboardPublished(enabled) {
+  const data = unwrapData(
+    await apiRequest('/api/admin/settings/leaderboard', {
+      method: 'PATCH',
+      body: { enabled: Boolean(enabled) },
+    }),
+  );
+  return { leaderboardPublished: data?.leaderboardPublished === true };
+}
+
+/**
+ * Leaderboard publik (`GET /api/leaderboard`). Mengembalikan daftar kosong
+ * selama admin belum mempublikasikannya; hanya memuat skor final Sesi 2.
+ *
+ * @param {{ signal?: AbortSignal }} [options]
+ * @returns {Promise<{ entries: Array<object>, leaderboardPublished: boolean }>}
+ */
+export async function fetchPublicLeaderboard({ signal } = {}) {
+  const payload = await apiRequest('/api/leaderboard', { signal });
+  return {
+    entries: unwrapList(payload),
+    leaderboardPublished: payload?.leaderboardPublished === true,
+  };
+}
+
 /**
  * Menambah karya peserta dari dashboard admin.
  *
@@ -262,22 +343,65 @@ export async function deleteSubmission(id) {
 }
 
 /**
- * Menghapus seluruh karya peserta beserta penilaiannya.
+ * Menandai karya peserta sebagai **didiskualifikasi (DIS)** (khusus admin).
+ * Bersifat status/flag: server HANYA menyimpan `reason` + jejak audit (timestamp
+ * & pelaku dari JWT). Data karya & penilaian TIDAK dihapus/diubah.
+ *
+ * @param {string} id
+ * @param {string} reason Alasan diskualifikasi (wajib, minimal beberapa karakter).
+ * @returns {Promise<object>} karya admin terbaru (isDisqualified = true)
+ */
+export async function disqualifySubmission(id, reason) {
+  try {
+    return unwrapData(
+      await apiRequest(`${submissionPath(id)}/disqualify`, {
+        method: 'PATCH',
+        body: { reason },
+      }),
+    );
+  } catch (error) {
+    throw mapValidationError(error, DisqualificationValidationError);
+  }
+}
+
+/**
+ * Membatalkan diskualifikasi (**reinstate**) sehingga peserta kembali berstatus aktif
+ * (khusus admin). Hanya membersihkan flag & jejak audit DIS; data lain tetap utuh.
+ *
+ * @param {string} id
+ * @returns {Promise<object>} karya admin terbaru (isDisqualified = false)
+ */
+export async function reinstateSubmission(id) {
+  return unwrapData(await apiRequest(`${submissionPath(id)}/reinstate`, { method: 'PATCH' }));
+}
+
+/** Teks konfirmasi yang wajib dikirim untuk menghapus seluruh karya peserta. */
+export const CLEAR_PARTICIPANTS_CONFIRMATION = 'HAPUS SEMUA KARYA';
+
+/**
+ * Menghapus seluruh karya peserta beserta penilaiannya. Server mewajibkan
+ * konfirmasi eksplisit berupa teks `HAPUS SEMUA KARYA` di body permintaan.
  *
  * @returns {Promise<{ removed: number, removedScores: number }>}
  */
 export async function clearUserSubmissions() {
-  return unwrapData(await apiRequest('/api/admin/participants', { method: 'DELETE' }));
+  return unwrapData(
+    await apiRequest('/api/admin/participants', {
+      method: 'DELETE',
+      body: { confirm: CLEAR_PARTICIPANTS_CONFIRMATION },
+    }),
+  );
 }
 
 /**
- * Menyimpan (menambah atau memperbarui) penilaian satu karya.
+ * Menyimpan (menambah atau memperbarui) penilaian satu karya untuk satu sesi.
  * `POST` untuk penilaian baru, `PUT` untuk mengubah penilaian yang sudah ada.
+ * Bentuk respons adalah data penilaian admin (memuat `session1` & `session2`).
  *
  * @param {string} submissionId
- * @param {{ scores: Record<string, number>, note?: string }} payload
+ * @param {{ session: 1 | 2, scores: Record<string, number>, note?: string }} payload
  * @param {{ isUpdate?: boolean }} [options]
- * @returns {Promise<{ submissionId: string, scores: Record<string, number>, note: string, updatedAt: string }>}
+ * @returns {Promise<object>}
  */
 export async function saveScoreRecord(submissionId, payload, { isUpdate = false } = {}) {
   const path = `/api/penilaian/${encodeURIComponent(String(submissionId ?? ''))}`;

@@ -1,11 +1,15 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
+  Ban,
   Building2,
   CalendarDays,
+  CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ClipboardCheck,
+  Clock,
   Download,
   GitBranch,
   Globe,
@@ -19,16 +23,33 @@ import {
   Search,
   SearchX,
   Trash2,
+  Undo2,
   X,
 } from 'lucide-react';
 import { ConfirmDialog } from './ConfirmDialog';
+import { DisqualificationBadge } from './DisqualificationBadge';
+import { DisqualifyDialog } from './DisqualifyDialog';
 import { VideoModal } from '../components/VideoModal';
 import { YouTubeThumbnail } from '../components/YouTubeThumbnail';
 import { getWibDateStamp, submissionsToCsv } from '../utils/csv';
 import { downloadTextFile } from '../utils/download';
-import { formatDateId, formatTimeId } from '../utils/format';
+import { formatDateId, formatTimeId, padTwo } from '../utils/format';
 import { getPageNumbers } from '../utils/pagination';
-import { filterSubmissions, SORT_OPTIONS, sortSubmissions } from './submissionFilters';
+import {
+  calculateFinalScore,
+  calculateSession1Score,
+  formatAverageScore,
+  getScoreStatus,
+  getScoreStatusLabel,
+  normalizeScoreRecord,
+} from '../utils/scoring';
+import {
+  filterSubmissions,
+  getSubmissionStatusCounts,
+  SORT_OPTIONS,
+  sortSubmissions,
+  SUBMISSION_STATUS_TABS,
+} from './submissionFilters';
 
 const PAGE_SIZE = 8;
 
@@ -61,6 +82,7 @@ function WorkMeta({ item }) {
         <span className="adm-work-lead" title={item.members[0]}>
           {item.members[0]}
         </span>
+        {item.isDisqualified && <DisqualificationBadge reason={item.disqualifiedReason} compact />}
       </p>
       <p className="adm-work-sub" title={item.members.join(', ')}>
         {item.members.length} nama
@@ -70,6 +92,86 @@ function WorkMeta({ item }) {
         <span className="adm-mono">{item.youtubeId}</span>
       </p>
     </>
+  );
+}
+
+function getScoreInfo(scoresById, id) {
+  const raw =
+    scoresById && typeof scoresById.get === 'function' ? scoresById.get(id) : scoresById?.[id];
+  const record = raw ? normalizeScoreRecord(raw) : null;
+  return {
+    status: getScoreStatus(record),
+    session1Score: record?.session1 ? calculateSession1Score(record.session1.scores) : null,
+    finalScore: record?.session2 ? calculateFinalScore(record.session2.scores) : null,
+  };
+}
+
+function ScoreStatusBadge({ status }) {
+  const toneClass =
+    status === 'final' ? 'is-final' : status === 'session1' ? 'is-session1' : 'is-unscored';
+  const Icon = status === 'final' ? CheckCircle2 : status === 'session1' ? ClipboardCheck : Clock;
+
+  return (
+    <span className={`adm-score-status ${toneClass}`}>
+      <Icon size={12} strokeWidth={2.6} aria-hidden="true" />
+      <span>{getScoreStatusLabel(status)}</span>
+    </span>
+  );
+}
+
+function WorkScoreCell({ info }) {
+  return (
+    <div className="adm-work-score">
+      <ScoreStatusBadge status={info.status} />
+      <p className="adm-work-score-line">
+        <span>Sesi 1</span>
+        <strong>
+          {info.session1Score === null ? '—' : `${formatAverageScore(info.session1Score)}/100`}
+        </strong>
+      </p>
+      <p className="adm-work-score-line">
+        <span>Final (Sesi 2)</span>
+        <strong>
+          {info.finalScore === null ? '—' : `${formatAverageScore(info.finalScore)}/100`}
+        </strong>
+      </p>
+    </div>
+  );
+}
+
+function WorkScoreMetrics({ info }) {
+  return (
+    <div className="adm-card-score">
+      <ScoreStatusBadge status={info.status} />
+      <div className="adm-score-card-metrics">
+        <div className="adm-score-metric">
+          <p className="adm-score-metric-label">Skor Sesi 1</p>
+          <p className="adm-score-metric-value">
+            {info.session1Score !== null ? (
+              <>
+                {formatAverageScore(info.session1Score)}
+                <span>/ 100</span>
+              </>
+            ) : (
+              <span className="adm-score-dash">—</span>
+            )}
+          </p>
+        </div>
+        <div className="adm-score-metric">
+          <p className="adm-score-metric-label">Skor Final (Sesi 2)</p>
+          <p className="adm-score-metric-value">
+            {info.finalScore !== null ? (
+              <>
+                {formatAverageScore(info.finalScore)}
+                <span>/ 100</span>
+              </>
+            ) : (
+              <span className="adm-score-dash">—</span>
+            )}
+          </p>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -127,19 +229,25 @@ function WorkLinks({ item, compact = false }) {
  */
 export function AdminSubmissions({
   submissions,
+  scoresById,
   isLoading,
   loadError,
   onRetry,
   onAdd,
   onEdit,
   onDelete,
+  onDisqualify,
+  onReinstate,
   onNotify,
 }) {
   const [query, setQuery] = useState('');
+  const [status, setStatus] = useState('all');
   const [sortBy, setSortBy] = useState('newest');
   const [page, setPage] = useState(1);
   const [activeVideo, setActiveVideo] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [disqualifyTarget, setDisqualifyTarget] = useState(null);
+  const [reinstateTarget, setReinstateTarget] = useState(null);
 
   const searchInputRef = useRef(null);
   const managerRef = useRef(null);
@@ -147,7 +255,11 @@ export function AdminSubmissions({
   const openVideo = useCallback((item) => setActiveVideo(item), []);
   const closeVideo = useCallback(() => setActiveVideo(null), []);
 
-  const filtered = useMemo(() => filterSubmissions(submissions, { query }), [submissions, query]);
+  const statusCounts = useMemo(() => getSubmissionStatusCounts(submissions), [submissions]);
+  const filtered = useMemo(
+    () => filterSubmissions(submissions, { query, status }),
+    [submissions, query, status],
+  );
   const sorted = useMemo(() => sortSubmissions(filtered, sortBy), [filtered, sortBy]);
 
   const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
@@ -159,10 +271,16 @@ export function AdminSubmissions({
   );
   const pageNumbers = useMemo(() => getPageNumbers(safePage, totalPages), [safePage, totalPages]);
 
-  const hasActiveFilters = query.trim() !== '' || sortBy !== 'newest';
+  const hasActiveFilters = query.trim() !== '' || status !== 'all' || sortBy !== 'newest';
+  const isListFiltered = query.trim() !== '' || status !== 'all';
 
   const handleQueryChange = (event) => {
     setQuery(event.target.value);
+    setPage(1);
+  };
+
+  const handleStatusChange = (nextStatus) => {
+    setStatus(nextStatus);
     setPage(1);
   };
 
@@ -179,6 +297,7 @@ export function AdminSubmissions({
 
   const resetFilters = () => {
     setQuery('');
+    setStatus('all');
     setSortBy('newest');
     setPage(1);
     searchInputRef.current?.focus();
@@ -249,6 +368,26 @@ export function AdminSubmissions({
 
       <section ref={managerRef} className="adm-card adm-manager" aria-label="Daftar karya">
         <div className="adm-manager-top">
+          <div className="adm-tabs" role="group" aria-label="Filter status peserta">
+            {SUBMISSION_STATUS_TABS.map((tab) => {
+              const isActive = status === tab.value;
+              return (
+                <button
+                  key={tab.value}
+                  type="button"
+                  className={`adm-tab ${isActive ? 'is-active' : ''}${
+                    tab.value === 'disqualified' && statusCounts.disqualified > 0 ? ' is-warn' : ''
+                  }`}
+                  aria-pressed={isActive}
+                  onClick={() => handleStatusChange(tab.value)}
+                >
+                  <span>{tab.label}</span>
+                  <span className="adm-tab-count">{padTwo(statusCounts[tab.value] ?? 0)}</span>
+                </button>
+              );
+            })}
+          </div>
+
           <div className="adm-manager-tools">
             <div className="adm-search">
               <Search size={17} strokeWidth={2.2} className="adm-search-icon" aria-hidden="true" />
@@ -342,15 +481,21 @@ export function AdminSubmissions({
         ) : sorted.length === 0 ? (
           <div className="adm-empty">
             <span className="adm-empty-icon" aria-hidden="true">
-              {query.trim() ? <SearchX size={25} strokeWidth={2} /> : <Inbox size={25} strokeWidth={2} />}
+              {isListFiltered ? (
+                <SearchX size={25} strokeWidth={2} />
+              ) : (
+                <Inbox size={25} strokeWidth={2} />
+              )}
             </span>
-            <h2>{query.trim() ? 'Karya tidak ditemukan' : 'Belum ada karya di galeri'}</h2>
+            <h2>{isListFiltered ? 'Karya tidak ditemukan' : 'Belum ada karya di galeri'}</h2>
             <p>
-              {query.trim()
-                ? `Tidak ada karya yang cocok dengan “${query.trim()}”. Coba kata kunci lain atau reset filter.`
+              {isListFiltered
+                ? `Tidak ada karya yang cocok dengan filter saat ini${
+                    query.trim() ? ` untuk “${query.trim()}”` : ''
+                  }. Coba kata kunci lain atau reset filter.`
                 : 'Karya yang dikirim lewat formulir publik akan muncul di sini. Anda juga bisa menambahkannya secara manual.'}
             </p>
-            {query.trim() ? (
+            {isListFiltered ? (
               <button type="button" className="adm-btn adm-btn-primary adm-btn-sm" onClick={resetFilters}>
                 <RotateCcw size={14} strokeWidth={2.4} aria-hidden="true" />
                 <span>Reset filter</span>
@@ -368,7 +513,8 @@ export function AdminSubmissions({
             <div className="adm-table-wrap">
               <table className="adm-table">
                 <caption className="sr-only">
-                  Daftar karya PADECO 2026 beserta institusi, tanggal unggah, tautan, dan aksi
+                  Daftar karya PADECO 2026 beserta institusi, tanggal unggah, tautan, status
+                  penilaian, dan aksi
                 </caption>
                 <thead>
                   <tr>
@@ -376,6 +522,7 @@ export function AdminSubmissions({
                     <th scope="col">Asal Instansi</th>
                     <th scope="col">Tanggal Unggah</th>
                     <th scope="col">Tautan</th>
+                    <th scope="col">Penilaian</th>
                     <th scope="col" className="adm-th-actions">
                       Aksi
                     </th>
@@ -384,6 +531,7 @@ export function AdminSubmissions({
                 <tbody>
                   {pageItems.map((item) => {
                     const lead = item.members[0];
+                    const scoreInfo = getScoreInfo(scoresById, item.id);
 
                     return (
                       <tr key={item.id} className="adm-row">
@@ -408,6 +556,9 @@ export function AdminSubmissions({
                           <WorkLinks item={item} />
                         </td>
                         <td>
+                          <WorkScoreCell info={scoreInfo} />
+                        </td>
+                        <td>
                           <div className="adm-actions">
                             <button
                               type="button"
@@ -418,6 +569,27 @@ export function AdminSubmissions({
                             >
                               <Play size={14} fill="currentColor" strokeWidth={0} aria-hidden="true" />
                             </button>
+                            {item.isDisqualified ? (
+                              <button
+                                type="button"
+                                className="adm-icon-btn is-restore"
+                                onClick={() => setReinstateTarget(item)}
+                                title="Batalkan diskualifikasi (pulihkan status aktif)"
+                                aria-label={`Pulihkan status peserta ${lead}`}
+                              >
+                                <Undo2 size={15} strokeWidth={2.1} aria-hidden="true" />
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                className="adm-icon-btn is-warn"
+                                onClick={() => setDisqualifyTarget(item)}
+                                title="Diskualifikasi peserta (DIS)"
+                                aria-label={`Diskualifikasi peserta ${lead}`}
+                              >
+                                <Ban size={15} strokeWidth={2.1} aria-hidden="true" />
+                              </button>
+                            )}
                             <button
                               type="button"
                               className="adm-icon-btn"
@@ -449,6 +621,7 @@ export function AdminSubmissions({
             <ul className="adm-cards">
               {pageItems.map((item) => {
                 const lead = item.members[0];
+                const scoreInfo = getScoreInfo(scoresById, item.id);
 
                 return (
                   <li key={item.id} className="adm-card-item">
@@ -474,6 +647,8 @@ export function AdminSubmissions({
                       </div>
                     </div>
 
+                    <WorkScoreMetrics info={scoreInfo} />
+
                     <div className="adm-card-actions">
                       <button
                         type="button"
@@ -483,6 +658,25 @@ export function AdminSubmissions({
                         <Play size={13} fill="currentColor" strokeWidth={0} aria-hidden="true" />
                         <span>Tonton</span>
                       </button>
+                      {item.isDisqualified ? (
+                        <button
+                          type="button"
+                          className="adm-btn adm-btn-secondary adm-btn-sm"
+                          onClick={() => setReinstateTarget(item)}
+                        >
+                          <Undo2 size={13} strokeWidth={2.2} aria-hidden="true" />
+                          <span>Pulihkan</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="adm-btn adm-btn-danger-outline adm-btn-sm"
+                          onClick={() => setDisqualifyTarget(item)}
+                        >
+                          <Ban size={13} strokeWidth={2.2} aria-hidden="true" />
+                          <span>Diskualifikasi</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="adm-btn adm-btn-secondary adm-btn-sm"
@@ -574,6 +768,44 @@ export function AdminSubmissions({
           icon={<Trash2 size={22} strokeWidth={2.1} />}
           onConfirm={handleConfirmDelete}
           onCancel={() => setDeleteTarget(null)}
+        />
+      )}
+
+      {disqualifyTarget && (
+        <DisqualifyDialog
+          key={disqualifyTarget.id}
+          submission={disqualifyTarget}
+          onConfirm={async (reason) => {
+            await onDisqualify(disqualifyTarget, reason);
+          }}
+          onCancel={() => setDisqualifyTarget(null)}
+        />
+      )}
+
+      {reinstateTarget && (
+        <ConfirmDialog
+          variant="primary"
+          title="Batalkan diskualifikasi peserta ini?"
+          description={
+            <>
+              Peserta <strong>{reinstateTarget.members[0]}</strong>
+              {reinstateTarget.institution ? ` — ${reinstateTarget.institution}` : ''} akan{' '}
+              <strong>dipulihkan ke status aktif</strong> dan kembali dihitung sebagai kandidat juara
+              pada Leaderboard &amp; Top 5.
+            </>
+          }
+          detail={
+            reinstateTarget.disqualifiedReason
+              ? `Alasan diskualifikasi sebelumnya: ${reinstateTarget.disqualifiedReason}`
+              : 'Jejak audit diskualifikasi akan dibersihkan dari status peserta.'
+          }
+          confirmLabel="Ya, Pulihkan"
+          busyLabel="Memulihkan..."
+          icon={<Undo2 size={22} strokeWidth={2.1} />}
+          onConfirm={async () => {
+            await onReinstate(reinstateTarget);
+          }}
+          onCancel={() => setReinstateTarget(null)}
         />
       )}
     </div>

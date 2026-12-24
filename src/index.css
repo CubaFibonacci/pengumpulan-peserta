@@ -3355,6 +3355,30 @@
   line-height: 1.4;
 }
 
+.pdm-criterion-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.4rem;
+  min-width: 0;
+}
+
+.pdm-criterion-weight {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 0.12rem 0.4rem;
+  border-radius: 999px;
+  background-color: #e7eeff;
+  color: var(--color-navy-700);
+  font-size: 0.58rem;
+  font-weight: 800;
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .pdm-criterion-num {
   display: inline-grid;
   place-items: center;
@@ -3613,6 +3637,74 @@
   padding: 0.7rem 0.75rem 0.7rem 0.8rem;
   border-radius: 1.45rem;
   border: 1px solid rgba(245, 243, 236, 0.14);
+
+/* ==========================================================================
+   DISKUALIFIKASI (DIS) — penanda status di galeri & detail peserta publik
+   ========================================================================== */
+
+.card-dis-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.5rem;
+  padding: 0.32rem 0.62rem;
+  border-radius: 999px;
+  background-color: #fdecea;
+  color: #b42318;
+  font-size: 0.66rem;
+  font-weight: 800;
+  line-height: 1.3;
+  white-space: nowrap;
+  box-shadow: inset 0 0 0 1px rgba(180, 35, 24, 0.22);
+}
+
+.card-dis-badge svg {
+  flex-shrink: 0;
+}
+
+.pdm-status.is-dis {
+  background-color: #fdecea;
+  color: #b42318;
+  box-shadow: inset 0 0 0 1px rgba(180, 35, 24, 0.25);
+}
+
+.pdm-dis {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  padding: 0.85rem 0.95rem;
+  border: 1px solid rgba(180, 35, 24, 0.28);
+  border-radius: 1.1rem;
+  background-color: #fef6f5;
+}
+
+.pdm-dis-icon {
+  display: grid;
+  place-items: center;
+  width: 2.3rem;
+  height: 2.3rem;
+  flex-shrink: 0;
+  border-radius: 0.8rem;
+  background-color: #fff;
+  color: #b42318;
+  box-shadow: inset 0 0 0 1px rgba(180, 35, 24, 0.2);
+}
+
+.pdm-dis-title {
+  color: #b42318;
+  font-size: 0.92rem;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.pdm-dis-text {
+  margin-top: 0.2rem;
+  color: var(--color-muted);
+  font-size: 0.76rem;
+  font-weight: 500;
+  line-height: 1.55;
+}
+
   background-color: rgba(10, 29, 75, 0.97);
   color: var(--color-cream);
   box-shadow: 0 28px 60px -20px rgba(6, 19, 50, 0.75);

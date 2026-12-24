@@ -10,8 +10,6 @@
     "server:dev": "node --watch server/index.js",
     "dev:all": "concurrently -k -n api,web -c blue,green \"npm:server:dev\" \"npm:dev\"",
     "seed": "node server/scripts/seed.js",
-    "cleanup:demo": "node server/scripts/cleanup-demo.js",
-    "prestart": "node server/scripts/seed.js",
     "start": "node server/index.js",
     "build": "vite build",
     "preview": "vite preview",

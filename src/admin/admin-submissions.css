@@ -73,6 +73,35 @@
   color: var(--color-cream);
 }
 
+/* Tab "Didiskualifikasi" menonjol saat ada peserta DIS */
+.adm-tab.is-warn:not(.is-active) {
+  border-color: rgba(180, 35, 24, 0.28);
+  background-color: #fef6f5;
+  color: #b42318;
+}
+
+.adm-tab.is-warn:not(.is-active) .adm-tab-count {
+  background-color: #fdecea;
+  color: #b42318;
+}
+
+.adm-tab.is-warn:hover {
+  border-color: rgba(180, 35, 24, 0.5);
+}
+
+/* Tombol aksi ikon diskualifikasi / pemulihan */
+.adm-icon-btn.is-warn:hover:not(:disabled) {
+  background-color: #b42318;
+  border-color: #b42318;
+  color: #fff;
+}
+
+.adm-icon-btn.is-restore:hover:not(:disabled) {
+  background-color: #087443;
+  border-color: #087443;
+  color: #fff;
+}
+
 /* Pencarian & urutan */
 .adm-manager-tools {
   display: flex;
@@ -248,23 +277,27 @@
 }
 
 .adm-table th:nth-child(1) {
-  width: 29%;
+  width: 22%;
   padding-left: 1.6rem;
 }
 
 .adm-table th:nth-child(2) {
-  width: 18%;
-}
-
-.adm-table th:nth-child(3) {
   width: 13%;
 }
 
+.adm-table th:nth-child(3) {
+  width: 12.5%;
+}
+
 .adm-table th:nth-child(4) {
-  width: 14%;
+  width: 11%;
 }
 
 .adm-table th:nth-child(5) {
+  width: 18.5%;
+}
+
+.adm-table th:nth-child(6) {
   width: 11.5rem;
   padding-right: 1.6rem;
 }
@@ -283,8 +316,44 @@
   padding-left: 1.6rem;
 }
 
-.adm-table td:nth-child(5) {
+.adm-table td:nth-child(6) {
   padding-right: 1.6rem;
+}
+
+.adm-work-score {
+  display: grid;
+  gap: 0.28rem;
+  justify-items: start;
+}
+
+.adm-work-score .adm-score-status {
+  padding: 0.26rem 0.5rem;
+  font-size: 0.62rem;
+}
+
+.adm-work-score-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem;
+  width: 100%;
+  color: var(--color-muted);
+  font-size: 0.64rem;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.adm-work-score-line strong {
+  color: var(--color-navy-950);
+  font-size: 0.7rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-card-score {
+  display: grid;
+  gap: 0.5rem;
 }
 
 .adm-table tbody tr:last-child td {
@@ -616,8 +685,8 @@
     padding-inline: 1.35rem;
   }
 
-  .adm-table th:nth-child(5),
-  .adm-table td:nth-child(5) {
+  .adm-table th:nth-child(6),
+  .adm-table td:nth-child(6) {
     width: 12rem;
   }
 }

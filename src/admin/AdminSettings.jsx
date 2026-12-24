@@ -13,7 +13,18 @@ import { APP_CONFIG } from '../config/app';
 import { ConfirmDialog } from './ConfirmDialog';
 import { getWibDateStamp, submissionsToCsv } from '../utils/csv';
 import { downloadTextFile } from '../utils/download';
-import { calculateScoreSummary } from '../utils/scoring';
+import {
+  calculateFinalScore,
+  calculateScoreSummary,
+  calculateSession1Score,
+  calculateWeightedScore,
+  normalizeScoreRecord,
+  SESSION1_CRITERIA,
+  SESSION1_MAX_WEIGHT,
+  SESSION2_CRITERIA,
+  SESSION2_MAX_WEIGHT,
+} from '../utils/scoring';
+import { CLEAR_PARTICIPANTS_CONFIRMATION } from '../services/submissionService';
 
 /**
  * Halaman pengaturan: informasi acara, ekspor data (JSON & CSV), keamanan sesi,
@@ -30,20 +41,70 @@ export function AdminSettings({
 
   const scoreEntries = useMemo(() => {
     const submissionIds = new Set(submissions.map((item) => item.id));
-    return Object.values(scoresById ?? {})
-      .filter((record) => record && submissionIds.has(record.submissionId))
-      .map((record) => {
-        const summary = calculateScoreSummary(record.scores);
-        return {
-          submissionId: record.submissionId,
-          scores: record.scores,
-          total: summary?.total ?? null,
-          average: summary?.average ?? null,
-          note: record.note ?? '',
-          updatedAt: record.updatedAt,
-        };
-      })
-      .sort((a, b) => a.submissionId.localeCompare(b.submissionId));
+    const records =
+      scoresById instanceof Map
+        ? Array.from(scoresById.values())
+        : Object.values(scoresById ?? {});
+    const seen = new Set();
+    const entries = [];
+
+    for (const rawRecord of records) {
+      const record = normalizeScoreRecord(rawRecord);
+      if (!record || !submissionIds.has(record.submissionId) || seen.has(record.submissionId)) {
+        continue;
+      }
+      seen.add(record.submissionId);
+
+      const session1Summary = record.session1
+        ? calculateWeightedScore(record.session1.scores, SESSION1_CRITERIA)
+        : null;
+      const session2Summary = record.session2
+        ? calculateWeightedScore(record.session2.scores, SESSION2_CRITERIA)
+        : null;
+      const session1Score = record.session1
+        ? calculateSession1Score(record.session1.scores)
+        : null;
+      const finalScore = record.session2 ? calculateFinalScore(record.session2.scores) : null;
+      const legacySummary = record.session2
+        ? calculateScoreSummary(record.session2.scores)
+        : null;
+
+      entries.push({
+        submissionId: record.submissionId,
+        session1: record.session1
+          ? {
+              scores: record.session1.scores,
+              note: record.session1.note,
+              updatedAt: record.session1.updatedAt,
+              weighted: session1Summary?.weighted ?? null,
+              maxWeight: session1Summary?.maxWeight ?? SESSION1_MAX_WEIGHT,
+              total: session1Summary?.weighted ?? null,
+              score: session1Score,
+            }
+          : null,
+        session2: record.session2
+          ? {
+              scores: record.session2.scores,
+              note: record.session2.note,
+              updatedAt: record.session2.updatedAt,
+              weighted: session2Summary?.weighted ?? null,
+              maxWeight: session2Summary?.maxWeight ?? SESSION2_MAX_WEIGHT,
+              total: session2Summary?.weighted ?? null,
+              score: finalScore,
+            }
+          : null,
+        // Field kompatibel format lama, diambil dari Sesi 2 (final).
+        scores: record.session2?.scores ?? null,
+        note: record.session2?.note ?? '',
+        total: legacySummary?.total ?? null,
+        average: legacySummary?.average ?? null,
+        session1Score,
+        finalScore,
+        updatedAt: record.updatedAt,
+      });
+    }
+
+    return entries.sort((a, b) => a.submissionId.localeCompare(b.submissionId));
   }, [submissions, scoresById]);
 
   const totalRecords = submissions.length;
@@ -72,6 +133,9 @@ export function AdminSettings({
         youtubeUrl: item.youtubeUrl,
         githubUrl: item.githubUrl ?? null,
         deploymentUrl: item.deploymentUrl ?? null,
+        isDisqualified: item.isDisqualified === true,
+        disqualifiedReason: item.isDisqualified ? item.disqualifiedReason ?? null : null,
+        disqualifiedAt: item.isDisqualified ? item.disqualifiedAt ?? null : null,
         createdAt: item.createdAt,
       })),
       scores: scoreEntries,
@@ -103,12 +167,14 @@ export function AdminSettings({
       description: (
         <>
           Seluruh <strong>{totalRecords} karya</strong> yang tersimpan di server beserta
-          penilaiannya akan dihapus permanen dari galeri publik.
+          penilaian Sesi 1 dan Sesi 2 akan dihapus permanen dari galeri publik.
         </>
       ),
-      detail: 'Tindakan ini tidak dapat dibatalkan.',
+      detail:
+        'Tindakan ini tidak dapat dibatalkan. Pastikan Anda sudah memiliki cadangan (backup) database SQLite / volume Railway (mis. /data/padeco.db) sebelum melanjutkan.',
       confirmLabel: 'Hapus Semua Karya',
       busyLabel: 'Menghapus...',
+      confirmText: CLEAR_PARTICIPANTS_CONFIRMATION,
       icon: <Trash2 size={22} strokeWidth={2.1} />,
       onConfirm: async () => {
         await onClearParticipants();
@@ -328,8 +394,10 @@ export function AdminSettings({
                 <div className="adm-action-text">
                   <p className="adm-action-title">Hapus semua karya</p>
                   <p className="adm-action-desc">
-                    Menghapus {totalRecords} karya beserta penilaiannya dari database server.
-                    Tindakan ini tidak dapat dibatalkan.
+                    Menghapus {totalRecords} karya beserta penilaian Sesi 1 dan Sesi 2 dari
+                    database server. Tindakan ini tidak dapat dibatalkan — backup database SQLite
+                    / volume Railway (mis. <code className="adm-code">/data/padeco.db</code>) lebih
+                    dulu.
                   </p>
                 </div>
                 <button

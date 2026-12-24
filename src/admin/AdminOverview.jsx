@@ -10,7 +10,6 @@ import {
   Gauge,
   GitBranch,
   Globe,
-  Hourglass,
   Play,
   Plus,
   RefreshCw,
@@ -81,35 +80,35 @@ export function AdminOverview({
       tone: 'navy',
     },
     {
-      key: 'scored',
-      label: 'Sudah Dinilai',
-      value: padTwo(scoringStats.scoredCount),
+      key: 'session1',
+      label: 'Sesi 1 Selesai',
+      value: padTwo(scoringStats.session1DoneCount),
       hint:
-        scoringStats.totalWorks > 0
-          ? `${scoringStats.completionRate}% dari karya tampil sudah punya skor`
-          : 'Belum ada karya untuk dinilai',
-      icon: Trophy,
+        scoringStats.session1DoneCount > 0
+          ? `${scoringStats.session1OnlyCount} karya menunggu penilaian Sesi 2`
+          : 'Belum ada karya dinilai pada Sesi 1 (Kurasi)',
+      icon: ClipboardCheck,
       tone: 'blue',
     },
     {
-      key: 'unscored',
-      label: 'Belum Dinilai',
-      value: padTwo(scoringStats.unscoredCount),
+      key: 'final',
+      label: 'Final Selesai',
+      value: padTwo(scoringStats.finalCount),
       hint:
-        scoringStats.unscoredCount > 0
-          ? 'Masih menunggu penilaian juri'
-          : 'Semua karya sudah dinilai',
-      icon: Hourglass,
+        scoringStats.totalWorks > 0
+          ? `${scoringStats.completionRate}% dari karya tampil sudah punya skor final`
+          : 'Belum ada karya untuk dinilai',
+      icon: Trophy,
       tone: 'cream',
     },
     {
       key: 'average',
-      label: 'Rata-rata Skor Keseluruhan',
+      label: 'Rata-rata Skor Final',
       value:
         scoringStats.overallAverage === null
           ? '—'
           : formatAverageScore(scoringStats.overallAverage),
-      hint: 'Skala 0–100 dari karya yang sudah dinilai',
+      hint: 'Skala 0–100 dari karya yang selesai Sesi 2 (Final)',
       icon: Gauge,
       tone: 'periwinkle',
     },

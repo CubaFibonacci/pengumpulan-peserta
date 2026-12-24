@@ -14,12 +14,25 @@ const PUBLIC_SUBMISSION_KEYS = [
   'githubUrl',
   'id',
   'institution',
+  'isDisqualified',
   'members',
   'youtubeId',
   'youtubeUrl',
 ].sort();
-const ADMIN_SUBMISSION_KEYS = [...PUBLIC_SUBMISSION_KEYS, 'updatedAt'].sort();
+const ADMIN_SUBMISSION_KEYS = [
+  ...PUBLIC_SUBMISSION_KEYS,
+  'updatedAt',
+  'disqualifiedReason',
+  'disqualifiedAt',
+  'disqualifiedBy',
+].sort();
 const PUBLIC_SCORE_KEYS = ['note', 'scores', 'submissionId', 'updatedAt'];
+const ADMIN_SCORE_KEYS = ['session1', 'session2', 'submissionId', 'updatedAt'];
+const SESSION1_PAYLOAD = {
+  session: 1,
+  scores: { liveDemo: 80, functionality: 75, uiux: 90 },
+  note: 'Kurasi awal.',
+};
 
 describe('endpoint publik (tanpa login)', () => {
   it('galeri kosong (tanpa data dummy) dan setelah dipublikasikan hanya mengembalikan kolom aman untuk publik', async () => {
@@ -266,49 +279,147 @@ describe('endpoint publik (tanpa login)', () => {
   });
 });
 
-describe('penilaian 5 kriteria: POST/PUT /api/penilaian/:submissionId', () => {
-  it('admin dapat menyimpan (POST) dan mengubah (PUT) penilaian; publik langsung melihat detailnya', async () => {
+describe('penilaian 2 sesi (Kurasi & Final): POST/PUT /api/penilaian/:submissionId', () => {
+  it('admin dapat menyimpan (POST) dan mengubah (PUT) Sesi 2; publik langsung melihat detailnya', async () => {
     const { app, db, repo } = await createTestContext();
     repo.setPublicGalleryEnabled(true);
     const { cookie } = await loginAdmin(app);
     insertSubmission(db, { id: 'sub-1' });
 
+    // Payload lama tanpa `session` tetap diterima sebagai Sesi 2 (final).
     const created = await request(app)
       .post('/api/penilaian/sub-1')
       .set('Cookie', cookie)
       .send(VALID_SCORE_PAYLOAD);
     expect(created.status).toBe(200);
-    expect(created.body.data).toMatchObject({
-      submissionId: 'sub-1',
+    expect(Object.keys(created.body.data).sort()).toEqual(ADMIN_SCORE_KEYS);
+    expect(created.body.data.session1).toBeNull();
+    expect(created.body.data.session2).toMatchObject({
       scores: VALID_SCORE_PAYLOAD.scores,
       note: VALID_SCORE_PAYLOAD.note,
     });
-    expect(Object.keys(created.body.data).sort()).toEqual(PUBLIC_SCORE_KEYS);
     expect(created.body.data.isDefault).toBeUndefined();
     expect(Number.isNaN(new Date(created.body.data.updatedAt).getTime())).toBe(false);
+    expect(Number.isNaN(new Date(created.body.data.session2.updatedAt).getTime())).toBe(false);
 
-    const scoredBy = db.prepare('SELECT scored_by FROM scores WHERE submission_id = ?').get('sub-1');
-    expect(scoredBy.scored_by).toBe(1);
+    const stored = db
+      .prepare('SELECT scored_by, technical, presentation FROM session_scores WHERE submission_id = ? AND session = 2')
+      .get('sub-1');
+    expect(stored.scored_by).toBe(1);
+    expect(stored.technical).toBe(86);
+    expect(stored.presentation).toBe(85);
+    // Tabel arsip `scores` tidak ditulis lagi oleh penilaian baru.
+    expect(db.prepare('SELECT COUNT(*) AS total FROM scores WHERE submission_id = ?').get('sub-1').total).toBe(0);
 
     const updated = await request(app)
       .put('/api/penilaian/sub-1')
       .set('Cookie', cookie)
       .send({ scores: { ...VALID_SCORE_PAYLOAD.scores, uiux: 99 }, note: 'Diperbarui.' });
     expect(updated.status).toBe(200);
-    expect(updated.body.data.scores.uiux).toBe(99);
-    expect(updated.body.data.note).toBe('Diperbarui.');
+    expect(updated.body.data.session2.scores.uiux).toBe(99);
+    expect(updated.body.data.session2.note).toBe('Diperbarui.');
 
-    // Publik dapat membaca skor terbaru tanpa login.
+    // Publik dapat membaca skor final terbaru tanpa login.
     const publicScore = await request(app).get('/api/submissions/sub-1/penilaian');
     expect(publicScore.status).toBe(200);
     expect(publicScore.body.data.scores.uiux).toBe(99);
 
     // Tidak membuat duplikat baris skor.
-    const count = db.prepare('SELECT COUNT(*) AS total FROM scores WHERE submission_id = ?').get('sub-1').total;
+    const count = db
+      .prepare('SELECT COUNT(*) AS total FROM session_scores WHERE submission_id = ?')
+      .get('sub-1').total;
     expect(count).toBe(1);
   });
 
-  it('memvalidasi ketat seluruh payload penilaian di backend', async () => {
+  it('menyimpan Sesi 1 (3 kriteria) & Sesi 2 (5 kriteria) secara terpisah tanpa saling menimpa', async () => {
+    const { app, db, repo } = await createTestContext();
+    repo.setPublicGalleryEnabled(true);
+    const { cookie } = await loginAdmin(app);
+    insertSubmission(db, { id: 'sub-1' });
+
+    const s1 = await request(app)
+      .post('/api/penilaian/sub-1')
+      .set('Cookie', cookie)
+      .send(SESSION1_PAYLOAD);
+    expect(s1.status).toBe(200);
+    expect(Object.keys(s1.body.data).sort()).toEqual(ADMIN_SCORE_KEYS);
+    expect(s1.body.data.session1).toMatchObject({
+      scores: SESSION1_PAYLOAD.scores,
+      note: SESSION1_PAYLOAD.note,
+    });
+    expect(Object.keys(s1.body.data.session1.scores).sort()).toEqual([
+      'functionality',
+      'liveDemo',
+      'uiux',
+    ]);
+    expect(s1.body.data.session2).toBeNull();
+
+    const row1 = db
+      .prepare(
+        'SELECT * FROM session_scores WHERE submission_id = ? AND session = 1',
+      )
+      .get('sub-1');
+    expect(row1).toMatchObject({
+      live_demo: 80,
+      functionality: 75,
+      uiux: 90,
+      technical: null,
+      presentation: null,
+      scored_by: 1,
+    });
+
+    // Sesi 1 saja belum dipublikasikan sebagai skor final.
+    const publicBeforeFinal = await request(app).get('/api/submissions/sub-1/penilaian');
+    expect(publicBeforeFinal.status).toBe(200);
+    expect(publicBeforeFinal.body.data).toBeNull();
+
+    const adminAfterS1 = await request(app).get('/api/admin/scores').set('Cookie', cookie);
+    expect(adminAfterS1.status).toBe(200);
+    expect(adminAfterS1.body.data).toHaveLength(1);
+    expect(adminAfterS1.body.data[0]).toMatchObject({
+      submissionId: 'sub-1',
+      session1: { scores: SESSION1_PAYLOAD.scores, note: SESSION1_PAYLOAD.note },
+      session2: null,
+    });
+
+    const s2 = await request(app)
+      .post('/api/penilaian/sub-1')
+      .set('Cookie', cookie)
+      .send({ session: 2, ...VALID_SCORE_PAYLOAD });
+    expect(s2.status).toBe(200);
+    expect(s2.body.data.session1.scores).toEqual(SESSION1_PAYLOAD.scores);
+    expect(s2.body.data.session2.scores).toEqual(VALID_SCORE_PAYLOAD.scores);
+    expect(s2.body.data.session2.note).toBe(VALID_SCORE_PAYLOAD.note);
+    expect(s2.body.data.updatedAt >= s1.body.data.session1.updatedAt).toBe(true);
+
+    expect(
+      db.prepare('SELECT COUNT(*) AS total FROM session_scores WHERE submission_id = ?').get('sub-1').total,
+    ).toBe(2);
+    expect(db.prepare('SELECT COUNT(*) AS total FROM scores WHERE submission_id = ?').get('sub-1').total).toBe(0);
+
+    // Mengubah Sesi 1 tidak menimpa Sesi 2.
+    const reviseS1 = await request(app)
+      .put('/api/penilaian/sub-1')
+      .set('Cookie', cookie)
+      .send({ session: 1, scores: { ...SESSION1_PAYLOAD.scores, uiux: 95 }, note: 'Kurasi revisi.' });
+    expect(reviseS1.status).toBe(200);
+    expect(reviseS1.body.data.session1.scores.uiux).toBe(95);
+    expect(reviseS1.body.data.session1.note).toBe('Kurasi revisi.');
+    expect(reviseS1.body.data.session2).toMatchObject({
+      scores: VALID_SCORE_PAYLOAD.scores,
+      note: VALID_SCORE_PAYLOAD.note,
+    });
+
+    const publicScore = await request(app).get('/api/submissions/sub-1/penilaian');
+    expect(publicScore.body.data).toMatchObject({
+      submissionId: 'sub-1',
+      scores: VALID_SCORE_PAYLOAD.scores,
+      note: VALID_SCORE_PAYLOAD.note,
+    });
+    expect(Object.keys(publicScore.body.data).sort()).toEqual(PUBLIC_SCORE_KEYS);
+  });
+
+  it('memvalidasi ketat payload penilaian lama & 2 sesi di backend', async () => {
     const { app, db } = await createTestContext();
     const { cookie } = await loginAdmin(app);
     insertSubmission(db, { id: 'sub-1' });
@@ -324,6 +435,16 @@ describe('penilaian 5 kriteria: POST/PUT /api/penilaian/:submissionId', () => {
       [{ note: '' }, ['liveDemo', 'technical', 'functionality', 'presentation', 'uiux']],
       [{ ...VALID_SCORE_PAYLOAD, note: 'x'.repeat(501) }, ['note']],
       [{ ...VALID_SCORE_PAYLOAD, note: { html: '<b>x</b>' } }, ['note']],
+      // Sesi tidak valid
+      [{ session: 3, ...VALID_SCORE_PAYLOAD }, ['session']],
+      [{ session: '1', ...VALID_SCORE_PAYLOAD }, ['session']],
+      [{ session: 0, scores: SESSION1_PAYLOAD.scores, note: '' }, ['session']],
+      // Sesi 1 hanya butuh 3 kriteria; yang kurang ditandai
+      [{ session: 1, scores: { liveDemo: 80 }, note: '' }, ['functionality', 'uiux']],
+      [{ session: 1, scores: { ...SESSION1_PAYLOAD.scores, uiux: 101 }, note: '' }, ['uiux']],
+      [{ session: 1, scores: { ...SESSION1_PAYLOAD.scores, functionality: 75.5 }, note: '' }, ['functionality']],
+      // Sesi 2 butuh 5 kriteria
+      [{ session: 2, scores: { liveDemo: 80 }, note: '' }, ['technical', 'functionality', 'presentation', 'uiux']],
     ];
 
     for (const [body, expectedKeys] of cases) {
@@ -335,7 +456,18 @@ describe('penilaian 5 kriteria: POST/PUT /api/penilaian/:submissionId', () => {
       }
     }
 
+    // Sesi 1 tidak meminta technical/presentation.
+    const s1Invalid = await request(app)
+      .put('/api/penilaian/sub-1')
+      .set('Cookie', cookie)
+      .send({ session: 1, scores: { liveDemo: 80 }, note: '' });
+    expect(s1Invalid.body.fieldErrors.technical).toBeUndefined();
+    expect(s1Invalid.body.fieldErrors.presentation).toBeUndefined();
+
     // Tidak ada penilaian yang tersimpan dari payload invalid.
+    expect(
+      db.prepare('SELECT COUNT(*) AS total FROM session_scores WHERE submission_id = ?').get('sub-1').total,
+    ).toBe(0);
     expect(db.prepare('SELECT COUNT(*) AS total FROM scores WHERE submission_id = ?').get('sub-1').total).toBe(0);
 
     const missingSubmission = await request(app)
@@ -362,15 +494,15 @@ describe('penilaian 5 kriteria: POST/PUT /api/penilaian/:submissionId', () => {
     };
     const res = await request(app).put('/api/penilaian/sub-1').set('Cookie', cookie).send(payload);
     expect(res.status).toBe(200);
-    expect(res.body.data.note).not.toMatch(/[<>]/);
-    expect(res.body.data.note).not.toContain('script');
-    expect(res.body.data.note).not.toContain('\u0000');
-    expect(res.body.data.note).toContain('Kerja bagus');
-    expect(res.body.data.note).toContain('Pertahankan');
+    expect(res.body.data.session2.note).not.toMatch(/[<>]/);
+    expect(res.body.data.session2.note).not.toContain('script');
+    expect(res.body.data.session2.note).not.toContain('\u0000');
+    expect(res.body.data.session2.note).toContain('Kerja bagus');
+    expect(res.body.data.session2.note).toContain('Pertahankan');
 
     // Tersimpan bersih di database juga.
     const stored = repo.getPublicScore('sub-1');
-    expect(stored.note).toBe(res.body.data.note);
+    expect(stored.note).toBe(res.body.data.session2.note);
     expect(stored.note).not.toMatch(/[<>]/);
 
     const encodedPayload = `<img src=x onerror="alert(1)">Halo & selamat <script>alert(2)</script>`;
@@ -379,8 +511,8 @@ describe('penilaian 5 kriteria: POST/PUT /api/penilaian/:submissionId', () => {
       .set('Cookie', cookie)
       .send({ ...VALID_SCORE_PAYLOAD, note: encodedPayload });
     expect(res2.status).toBe(200);
-    expect(res2.body.data.note).toContain('Halo');
-    expect(res2.body.data.note).not.toMatch(/[<>]/);
+    expect(res2.body.data.session2.note).toContain('Halo');
+    expect(res2.body.data.session2.note).not.toMatch(/[<>]/);
   });
 });
 
@@ -451,6 +583,7 @@ describe('operasi admin: karya, penilaian, operasi massal', () => {
     const removed = await request(app).delete(`/api/admin/submissions/${id}`).set('Cookie', cookie);
     expect(removed.status).toBe(200);
     expect(removed.body.data).toEqual({ id, deleted: true });
+    expect(db.prepare('SELECT COUNT(*) AS total FROM session_scores WHERE submission_id = ?').get(id).total).toBe(0);
     expect(db.prepare('SELECT COUNT(*) AS total FROM scores WHERE submission_id = ?').get(id).total).toBe(0);
 
     const missing = await request(app).delete(`/api/admin/submissions/${id}`).set('Cookie', cookie);
@@ -523,9 +656,11 @@ describe('operasi admin: karya, penilaian, operasi massal', () => {
     const scores = await request(app).get('/api/admin/scores').set('Cookie', cookie);
     expect(scores.status).toBe(200);
     expect(scores.body.data).toHaveLength(1);
-    expect(Object.keys(scores.body.data[0]).sort()).toEqual(PUBLIC_SCORE_KEYS);
+    expect(Object.keys(scores.body.data[0]).sort()).toEqual(ADMIN_SCORE_KEYS);
     expect(scores.body.data[0].isDefault).toBeUndefined();
-    expect(scores.body.data[0].scores.liveDemo).toBe(90);
+    expect(scores.body.data[0].scoredBy).toBeUndefined();
+    expect(scores.body.data[0].session1).toBeNull();
+    expect(scores.body.data[0].session2.scores.liveDemo).toBe(90);
 
     const users = await request(app).get('/api/admin/users').set('Cookie', cookie);
     expect(users.status).toBe(200);
@@ -534,7 +669,7 @@ describe('operasi admin: karya, penilaian, operasi massal', () => {
     expect(JSON.stringify(users.body)).not.toContain('$2b$');
   });
 
-  it('DELETE /api/admin/participants menghapus seluruh karya & penilaian tanpa menyentuh akun admin', async () => {
+  it('DELETE /api/admin/participants wajib konfirmasi eksplisit lalu menghapus seluruh karya & penilaian tanpa menyentuh akun admin', async () => {
     const { app, db, repo } = await createTestContext();
     const { cookie } = await loginAdmin(app);
 
@@ -544,18 +679,44 @@ describe('operasi admin: karya, penilaian, operasi massal', () => {
       members: ['Tim Kedua'],
     });
     await request(app).post(`/api/penilaian/${p1.body.data.id}`).set('Cookie', cookie).send(VALID_SCORE_PAYLOAD);
-    await request(app).post(`/api/penilaian/${p2.body.data.id}`).set('Cookie', cookie).send(VALID_SCORE_PAYLOAD);
+    await request(app)
+      .post(`/api/penilaian/${p2.body.data.id}`)
+      .set('Cookie', cookie)
+      .send(SESSION1_PAYLOAD);
 
-    const cleared = await request(app).delete('/api/admin/participants').set('Cookie', cookie);
+    // Tanpa konfirmasi / konfirmasi salah → 422 dan data tetap utuh.
+    const missingConfirm = await request(app).delete('/api/admin/participants').set('Cookie', cookie);
+    expect(missingConfirm.status).toBe(422);
+    expect(missingConfirm.body.fieldErrors.confirm).toBeTruthy();
+
+    const wrongConfirm = await request(app)
+      .delete('/api/admin/participants')
+      .set('Cookie', cookie)
+      .send({ confirm: 'hapus semua karya' });
+    expect(wrongConfirm.status).toBe(422);
+    expect(wrongConfirm.body.error).toBeTruthy();
+    expect(wrongConfirm.body.fieldErrors.confirm).toBeTruthy();
+    expect(repo.listAdminSubmissions()).toHaveLength(2);
+    expect(db.prepare('SELECT COUNT(*) AS total FROM session_scores').get().total).toBe(2);
+
+    const cleared = await request(app)
+      .delete('/api/admin/participants')
+      .set('Cookie', cookie)
+      .send({ confirm: 'HAPUS SEMUA KARYA' });
     expect(cleared.status).toBe(200);
     expect(cleared.body.data).toEqual({ removed: 2, removedScores: 2 });
     expect(repo.listAdminSubmissions()).toEqual([]);
     expect(repo.listAdminScores()).toEqual([]);
     expect(repo.listPublicSubmissions()).toEqual([]);
     expect(repo.listPublicScores()).toEqual([]);
+    expect(db.prepare('SELECT COUNT(*) AS total FROM session_scores').get().total).toBe(0);
+    expect(db.prepare('SELECT COUNT(*) AS total FROM scores').get().total).toBe(0);
     expect(db.prepare('SELECT COUNT(*) AS total FROM users').get().total).toBe(1);
 
-    const again = await request(app).delete('/api/admin/participants').set('Cookie', cookie);
+    const again = await request(app)
+      .delete('/api/admin/participants')
+      .set('Cookie', cookie)
+      .send({ confirm: 'HAPUS SEMUA KARYA' });
     expect(again.status).toBe(200);
     expect(again.body.data).toEqual({ removed: 0, removedScores: 0 });
   });

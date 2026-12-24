@@ -121,31 +121,37 @@
 }
 
 .adm-score-table th:nth-child(1) {
-  width: 24.5%;
+  width: 22%;
   padding-left: 1.6rem;
 }
 
 .adm-score-table th:nth-child(2) {
-  width: 13%;
+  width: 11%;
 }
 
 .adm-score-table th:nth-child(3) {
-  width: 10.5%;
+  width: 7.5%;
 }
 
 .adm-score-table th:nth-child(4) {
-  width: 14%;
+  width: 9%;
 }
 
 .adm-score-table th:nth-child(5) {
-  width: 13%;
-}
-
-.adm-score-table th:nth-child(6) {
   width: 10.5%;
 }
 
+.adm-score-table th:nth-child(6) {
+  width: 11%;
+  padding-inline: 0.45rem;
+}
+
 .adm-score-table th:nth-child(7) {
+  width: 11%;
+  padding-inline: 0.45rem;
+}
+
+.adm-score-table th:nth-child(8) {
   padding-right: 1.6rem;
 }
 
@@ -163,8 +169,24 @@
   padding-left: 1.6rem;
 }
 
-.adm-score-table td:nth-child(7) {
+.adm-score-table td:nth-child(8) {
   padding-right: 1.6rem;
+}
+
+.adm-score-table td.adm-score-score-cell {
+  padding-inline: 0.45rem;
+}
+
+.adm-score-score-cell .adm-score-total-main {
+  font-size: 0.58rem;
+}
+
+.adm-score-score-cell .adm-score-total-main strong {
+  font-size: 0.95rem;
+}
+
+.adm-score-score-cell .adm-score-total-sub {
+  font-size: 0.58rem;
 }
 
 .adm-score-table tbody tr:last-child td {
@@ -264,10 +286,16 @@
   flex-shrink: 0;
 }
 
-.adm-score-status.is-scored {
+.adm-score-status.is-final {
   background-color: #e9f9f0;
   color: #086c43;
   box-shadow: inset 0 0 0 1px rgba(18, 183, 106, 0.22);
+}
+
+.adm-score-status.is-session1 {
+  background-color: #e7eeff;
+  color: #1d4ed8;
+  box-shadow: inset 0 0 0 1px rgba(45, 82, 166, 0.22);
 }
 
 .adm-score-status.is-unscored {
@@ -391,7 +419,7 @@
    -------------------------------------------------------------------------- */
 
 .adm-score-panel {
-  max-width: 43rem;
+  max-width: 46rem;
 }
 
 .adm-score-modal-body {
@@ -871,4 +899,160 @@
   .adm-score-summary-bar span {
     transition: none;
   }
+}
+
+/* --------------------------------------------------------------------------
+   Diskualifikasi (DIS) — badge, panel & editor alasan
+   -------------------------------------------------------------------------- */
+
+/* Badge "DIDISKUALIFIKASI (DIS)" */
+.adm-dis-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.3rem 0.58rem;
+  border-radius: 999px;
+  background-color: #fdecea;
+  color: #b42318;
+  font-size: 0.64rem;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  box-shadow: inset 0 0 0 1px rgba(180, 35, 24, 0.22);
+}
+
+.adm-dis-badge svg {
+  flex-shrink: 0;
+}
+
+.adm-dis-badge.is-compact {
+  padding: 0.2rem 0.42rem;
+  font-size: 0.6rem;
+}
+
+.adm-stack-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+/* Panel status diskualifikasi pada modal penilaian */
+.adm-dis-panel {
+  display: grid;
+  gap: 0.7rem;
+  padding: 0.8rem 0.9rem;
+  border: 1px solid rgba(10, 29, 75, 0.1);
+  border-radius: 1.1rem;
+  background-color: var(--color-cream-50);
+}
+
+.adm-dis-panel.is-dis {
+  border-color: rgba(180, 35, 24, 0.3);
+  background-color: #fef6f5;
+}
+
+.adm-dis-panel-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+}
+
+.adm-dis-panel-icon {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  border-radius: 0.7rem;
+  background-color: #fff;
+  color: #b42318;
+  box-shadow: inset 0 0 0 1px rgba(180, 35, 24, 0.18);
+}
+
+.adm-dis-panel-title {
+  color: var(--color-navy-950);
+  font-size: 0.78rem;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.adm-dis-panel-text {
+  margin-top: 0.16rem;
+  color: var(--color-muted);
+  font-size: 0.68rem;
+  font-weight: 500;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.adm-dis-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+/* Editor alasan (inline) */
+.adm-dis-editor {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.adm-dis-textarea {
+  min-height: 4.6rem;
+  resize: vertical;
+}
+
+.adm-dis-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.45rem;
+}
+
+/* Isian cepat alasan diskualifikasi */
+.adm-dis-quick {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.adm-dis-quick-label {
+  color: var(--color-muted);
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.adm-dis-quick-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.adm-dis-quick-btn {
+  padding: 0.4rem 0.6rem;
+  border: 1px dashed rgba(10, 29, 75, 0.22);
+  border-radius: 0.7rem;
+  background-color: #fff;
+  color: var(--color-navy-900);
+  font-family: inherit;
+  font-size: 0.66rem;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: left;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.adm-dis-quick-btn:hover:not(:disabled) {
+  background-color: var(--color-cream);
+  border-color: rgba(10, 29, 75, 0.4);
+}
+
+.adm-dis-quick-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }

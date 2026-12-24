@@ -39,6 +39,8 @@ export function toPublicUser(row) {
 /**
  * Data karya untuk endpoint publik.
  * `githubUrl` & `deploymentUrl` bernilai `null` untuk karya lama yang belum memiliki tautan.
+ * `isDisqualified` menandai karya berstatus DIS (true) sehingga dapat ditandai/labelkan di
+ * antarmuka publik. Alasan diskualifikasi TIDAK dikirim ke publik (hanya untuk audit admin).
  */
 export function toPublicSubmission(row) {
   if (!row) return null;
@@ -50,20 +52,46 @@ export function toPublicSubmission(row) {
     youtubeUrl: row.youtube_url,
     githubUrl: row.github_url ?? null,
     deploymentUrl: row.deployment_url ?? null,
+    isDisqualified: row.disqualified === 1 || row.disqualified === true,
     createdAt: row.created_at,
   };
 }
 
-/** Data karya untuk dashboard admin: sama dengan publik + `updatedAt`. */
+/**
+ * Data karya untuk dashboard admin: sama dengan publik + `updatedAt` dan jejak audit
+ * diskualifikasi (`disqualifiedReason`, `disqualifiedAt`, `disqualifiedBy`).
+ */
 export function toAdminSubmission(row) {
   if (!row) return null;
   return {
     ...toPublicSubmission(row),
     updatedAt: row.updated_at ?? null,
+    disqualifiedReason: row.disqualified_reason ?? null,
+    disqualifiedAt: row.disqualified_at ?? null,
+    disqualifiedBy: row.disqualified_by ?? null,
   };
 }
 
-/** Penilaian: skor 5 kriteria, catatan, dan waktu penilaian (bentuk yang sama untuk publik & admin). */
+/** Urutan kriteria per sesi (disamakan dengan `src/utils/scoring.js`). */
+const SESSION1_SCORE_KEYS = Object.freeze(['liveDemo', 'functionality', 'uiux']);
+const SESSION2_SCORE_KEYS = SCORE_KEYS;
+
+function isValidCriterionValue(value) {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100;
+}
+
+function isValidLegacyScoreRow(row) {
+  return Boolean(
+    row &&
+      isValidCriterionValue(row.live_demo) &&
+      isValidCriterionValue(row.technical) &&
+      isValidCriterionValue(row.functionality) &&
+      isValidCriterionValue(row.presentation) &&
+      isValidCriterionValue(row.uiux),
+  );
+}
+
+/** Data penilaian untuk endpoint publik: 5 kriteria Sesi 2 (final) + catatan. */
 export function toPublicScore(row) {
   if (!row) return null;
   return {
@@ -78,6 +106,43 @@ export function toPublicScore(row) {
     note: row.note ?? '',
     updatedAt: row.updated_at,
   };
+}
+
+/**
+ * Bentuk satu entri sesi pada respons admin: `{ scores, note, updatedAt }`.
+ * Sesi 1 hanya memuat 3 kriteria; sesi 2 memuat 5 kriteria.
+ */
+function toSessionEntry(row, session) {
+  if (!row) return null;
+  const keys = session === 1 ? SESSION1_SCORE_KEYS : SESSION2_SCORE_KEYS;
+  const columnByKey = SCORE_COLUMN_BY_KEY;
+  const scores = {};
+  for (const key of keys) {
+    scores[key] = row[columnByKey[key]];
+  }
+  return {
+    scores,
+    note: row.note ?? '',
+    updatedAt: row.updated_at,
+  };
+}
+
+/** Menggabungkan baris sesi 1, sesi 2, dan fallback legacy menjadi bentuk admin. */
+export function toAdminScore(submissionId, session1Row, session2Row, legacyRow) {
+  const session1 = session1Row ? toSessionEntry(session1Row, 1) : null;
+  let session2 = session2Row ? toSessionEntry(session2Row, 2) : null;
+  if (!session2 && isValidLegacyScoreRow(legacyRow)) {
+    session2 = toSessionEntry(legacyRow, 2);
+  }
+  if (!session1 && !session2) return null;
+
+  const updatedAt =
+    [session1?.updatedAt, session2?.updatedAt]
+      .filter(Boolean)
+      .sort()
+      .at(-1) ?? null;
+
+  return { submissionId, session1, session2, updatedAt };
 }
 
 /**
@@ -164,6 +229,16 @@ export function createRepository(db) {
     return isPublicGalleryEnabled();
   }
 
+  /** Status publikasi leaderboard; default tertutup agar peringkat tidak bocor. */
+  function isLeaderboardPublished() {
+    return getSetting('leaderboard_published') === 'true';
+  }
+
+  function setLeaderboardPublished(published) {
+    setSetting('leaderboard_published', published ? 'true' : 'false');
+    return isLeaderboardPublished();
+  }
+
   // --------------------------------------------------------------------------
   //  Karya (submissions)
   // --------------------------------------------------------------------------
@@ -243,49 +318,170 @@ export function createRepository(db) {
     return info.changes > 0 ? getSubmission(id) : null;
   }
 
-  function deleteSubmission(id) {
+  /** Hapus karya beserta penilaian kedua sesi & arsip skor lama (dalam satu transaksi). */
+  const deleteSubmission = db.transaction((id) => {
+    db.prepare('DELETE FROM session_scores WHERE submission_id = ?').run(id);
+    db.prepare('DELETE FROM scores WHERE submission_id = ?').run(id);
     return db.prepare('DELETE FROM submissions WHERE id = ?').run(id).changes > 0;
-  }
+  });
 
-  /** Hapus seluruh karya beserta penilaiannya (tabel scores dikosongkan lebih dulu agar aman tanpa FK). */
+  /**
+   * Hapus seluruh karya beserta penilaiannya. `removedScores` menghitung jumlah
+   * karya berpenilaian (gabungan unik `session_scores` dan arsip `scores`).
+   */
   const clearParticipants = db.transaction(() => {
-    const removedScores = db.prepare('DELETE FROM scores').run().changes;
+    const removedScores = db
+      .prepare(
+        `SELECT COUNT(*) AS total FROM (
+           SELECT submission_id FROM session_scores
+           UNION
+           SELECT submission_id FROM scores
+         )`,
+      )
+      .get().total;
+    db.prepare('DELETE FROM session_scores').run();
+    db.prepare('DELETE FROM scores').run();
     const removed = db.prepare('DELETE FROM submissions').run().changes;
     return { removed, removedScores };
   });
 
   // --------------------------------------------------------------------------
-  //  Penilaian (scores)
+  //  Diskualifikasi (DIS) — flag status + audit trail, TANPA menghapus data
   // --------------------------------------------------------------------------
-  function getScoreRow(submissionId) {
+  /**
+   * Menandai karya sebagai didiskualifikasi (DIS). Hanya mengubah kolom status
+   * & audit (`disqualified*`); baris karya, penilaian, dan seluruh data peserta
+   * TIDAK dihapus atau ditimpa. `changed` false bila karya sudah berstatus DIS
+   * atau tidak ditemukan (audit keputusan lama tetap dipertahankan).
+   *
+   * @param {string} id
+   * @param {{ reason: string, by?: number | null, at?: string }} params
+   */
+  function disqualifySubmission(id, { reason, by = null, at = nowIso() } = {}) {
+    const info = db
+      .prepare(
+        `UPDATE submissions
+            SET disqualified = 1, disqualified_reason = ?, disqualified_at = ?, disqualified_by = ?
+          WHERE id = ? AND disqualified = 0`,
+      )
+      .run(reason, at, by, id);
+    return { changed: info.changes > 0, submission: getSubmission(id) };
+  }
+
+  /**
+   * Mengembalikan karya yang berstatus DIS menjadi aktif (membatalkan diskualifikasi).
+   * Hanya membersihkan kolom status & audit; data karya, penilaian, dan jejak lain
+   * tetap utuh. `changed` false bila karya tidak ada atau memang tidak sedang DIS.
+   *
+   * @param {string} id
+   */
+  function reinstateSubmission(id) {
+    const info = db
+      .prepare(
+        `UPDATE submissions
+            SET disqualified = 0, disqualified_reason = NULL, disqualified_at = NULL, disqualified_by = NULL
+          WHERE id = ? AND disqualified = 1`,
+      )
+      .run(id);
+    return { changed: info.changes > 0, submission: getSubmission(id) };
+  }
+
+  // --------------------------------------------------------------------------
+  //  Penilaian (session_scores + fallback arsip scores)
+  // --------------------------------------------------------------------------
+  function getSessionScoreRow(submissionId, session) {
+    return (
+      db
+        .prepare('SELECT * FROM session_scores WHERE submission_id = ? AND session = ?')
+        .get(submissionId, session) ?? null
+    );
+  }
+
+  function getLegacyScoreRow(submissionId) {
     return db.prepare('SELECT * FROM scores WHERE submission_id = ?').get(submissionId) ?? null;
   }
 
+  function getPublicScoreRow(submissionId) {
+    const session2Row = getSessionScoreRow(submissionId, 2);
+    if (session2Row) return session2Row;
+    const legacyRow = getLegacyScoreRow(submissionId);
+    return isValidLegacyScoreRow(legacyRow) ? legacyRow : null;
+  }
+
+  /** Penilaian publik hanya skor final Sesi 2 (dengan fallback arsip `scores`). */
   function getPublicScore(submissionId) {
-    const row = getScoreRow(submissionId);
+    const row = getPublicScoreRow(submissionId);
     return row ? toPublicScore(row) : null;
   }
 
   function listPublicScores() {
-    return db
-      .prepare('SELECT * FROM scores ORDER BY updated_at DESC')
+    const session2Rows = db
+      .prepare("SELECT * FROM session_scores WHERE session = 2 ORDER BY updated_at DESC")
       .all()
       .map(toPublicScore);
+    const legacyRows = db
+      .prepare(
+        `SELECT s.* FROM scores s
+          WHERE NOT EXISTS (
+            SELECT 1 FROM session_scores ss
+             WHERE ss.submission_id = s.submission_id AND ss.session = 2
+          )`,
+      )
+      .all()
+      .filter(isValidLegacyScoreRow)
+      .map(toPublicScore);
+    return [...session2Rows, ...legacyRows].sort((a, b) =>
+      String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')),
+    );
+  }
+
+  /** Penilaian lengkap untuk admin: sesi 1, sesi 2, dan fallback skor lama. */
+  function getAdminScore(submissionId) {
+    return toAdminScore(
+      submissionId,
+      getSessionScoreRow(submissionId, 1),
+      getSessionScoreRow(submissionId, 2),
+      getLegacyScoreRow(submissionId),
+    );
   }
 
   function listAdminScores() {
-    return db
-      .prepare('SELECT * FROM scores ORDER BY updated_at DESC')
-      .all()
-      .map(toPublicScore);
+    const bySubmission = new Map();
+    const ensure = (submissionId) => {
+      let entry = bySubmission.get(submissionId);
+      if (!entry) {
+        entry = { session1: null, session2: null, legacy: null };
+        bySubmission.set(submissionId, entry);
+      }
+      return entry;
+    };
+
+    for (const row of db.prepare('SELECT * FROM session_scores').all()) {
+      const entry = ensure(row.submission_id);
+      if (row.session === 1) entry.session1 = row;
+      else if (row.session === 2) entry.session2 = row;
+    }
+    for (const row of db.prepare('SELECT * FROM scores').all()) {
+      ensure(row.submission_id).legacy = row;
+    }
+
+    const records = [];
+    for (const [submissionId, entry] of bySubmission) {
+      const record = toAdminScore(submissionId, entry.session1, entry.session2, entry.legacy);
+      if (record) records.push(record);
+    }
+    return records.sort((a, b) =>
+      String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')),
+    );
   }
 
-  function upsertScore(submissionId, { scores, note }, scoredBy = null) {
+  function writeSessionScore(submissionId, session, { scores, note }, scoredBy) {
+    const isSession1 = session === 1;
     db.prepare(
-      `INSERT INTO scores
-         (submission_id, live_demo, technical, functionality, presentation, uiux, note, scored_by, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (submission_id) DO UPDATE SET
+      `INSERT INTO session_scores
+         (submission_id, session, live_demo, technical, functionality, presentation, uiux, note, scored_by, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (submission_id, session) DO UPDATE SET
          live_demo = excluded.live_demo,
          technical = excluded.technical,
          functionality = excluded.functionality,
@@ -296,16 +492,31 @@ export function createRepository(db) {
          updated_at = excluded.updated_at`,
     ).run(
       submissionId,
+      session,
       scores.liveDemo,
-      scores.technical,
+      isSession1 ? null : scores.technical,
       scores.functionality,
-      scores.presentation,
+      isSession1 ? null : scores.presentation,
       scores.uiux,
-      note,
+      note ?? '',
       scoredBy,
       nowIso(),
     );
-    return toPublicScore(getScoreRow(submissionId));
+  }
+
+  /** Simpan satu sesi penilaian (1 = kurasi, 2 = final) lalu kembalikan bentuk admin. */
+  function upsertSessionScore(submissionId, session, payload, scoredBy = null) {
+    writeSessionScore(submissionId, session, payload, scoredBy);
+    return getAdminScore(submissionId);
+  }
+
+  /**
+   * Wrapper kompatibilitas untuk payload 5 kriteria lama: menulis ke Sesi 2
+   * dan mengembalikan bentuk skor publik (tanpa menyalin ke tabel `scores`).
+   */
+  function upsertScore(submissionId, payload, scoredBy = null) {
+    writeSessionScore(submissionId, 2, payload, scoredBy);
+    return getPublicScore(submissionId);
   }
 
   return {
@@ -314,6 +525,8 @@ export function createRepository(db) {
     setSetting,
     isPublicGalleryEnabled,
     setPublicGalleryEnabled,
+    isLeaderboardPublished,
+    setLeaderboardPublished,
     // Pengguna
     findUserByIdentifier,
     findUserById,
@@ -330,10 +543,14 @@ export function createRepository(db) {
     updateSubmission,
     deleteSubmission,
     clearParticipants,
+    disqualifySubmission,
+    reinstateSubmission,
     // Penilaian
     getPublicScore,
     listPublicScores,
+    getAdminScore,
     listAdminScores,
+    upsertSessionScore,
     upsertScore,
   };
 }

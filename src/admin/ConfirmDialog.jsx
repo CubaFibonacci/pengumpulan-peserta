@@ -20,14 +20,19 @@ export function ConfirmDialog({
   busyLabel = 'Memproses...',
   variant = 'danger',
   icon,
+  confirmText,
   onConfirm,
   onCancel,
 }) {
   const panelRef = useRef(null);
   const cancelRef = useRef(null);
+  const confirmInputRef = useRef(null);
   const canCloseRef = useRef(true);
   const [isBusy, setIsBusy] = useState(false);
+  const [typedConfirm, setTypedConfirm] = useState('');
   const { isClosing, requestClose } = useModalTransition(onCancel);
+  const requiresTypedConfirm = typeof confirmText === 'string' && confirmText.length > 0;
+  const isConfirmMatched = !requiresTypedConfirm || typedConfirm === confirmText;
 
   const handleCancel = () => {
     if (isBusy) return;
@@ -36,13 +41,13 @@ export function ConfirmDialog({
 
   useDialogFocusTrap({
     panelRef,
-    initialFocusRef: cancelRef,
+    initialFocusRef: requiresTypedConfirm ? confirmInputRef : cancelRef,
     onClose: handleCancel,
     canCloseRef,
   });
 
   const handleConfirm = async () => {
-    if (canCloseRef.current === false) return;
+    if (canCloseRef.current === false || !isConfirmMatched) return;
 
     canCloseRef.current = false;
     setIsBusy(true);
@@ -96,6 +101,30 @@ export function ConfirmDialog({
         </div>
         {detail && <div className="adm-dialog-detail">{detail}</div>}
 
+        {requiresTypedConfirm && (
+          <div className="adm-dialog-confirm">
+            <label htmlFor="adm-confirm-text" className="adm-dialog-confirm-label">
+              Ketik <strong>{confirmText}</strong> untuk mengonfirmasi
+            </label>
+            <input
+              ref={confirmInputRef}
+              id="adm-confirm-text"
+              type="text"
+              className="adm-input adm-dialog-confirm-input"
+              value={typedConfirm}
+              onChange={(event) => setTypedConfirm(event.target.value)}
+              placeholder={confirmText}
+              autoComplete="off"
+              spellCheck="false"
+              disabled={isBusy}
+              aria-describedby="adm-confirm-text-help"
+            />
+            <p id="adm-confirm-text-help" className="adm-helper">
+              Tombol konfirmasi aktif setelah teks yang diketik sama persis.
+            </p>
+          </div>
+        )}
+
         <div className="adm-dialog-actions">
           <button
             ref={cancelRef}
@@ -110,7 +139,7 @@ export function ConfirmDialog({
             type="button"
             className={`adm-btn ${variant === 'danger' ? 'adm-btn-danger' : 'adm-btn-primary'}`}
             onClick={handleConfirm}
-            disabled={isBusy}
+            disabled={isBusy || !isConfirmMatched}
           >
             {isBusy ? (
               <>

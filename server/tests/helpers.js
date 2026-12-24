@@ -26,6 +26,10 @@ export function createTestConfig(overrides = {}) {
     JWT_EXPIRES_IN: '8h',
     COOKIE_SAMESITE: 'strict',
     BCRYPT_SALT_ROUNDS: '10',
+    // Default pengujian memakai deadline jauh di depan agar tes tidak gagal
+    // hanya karena tanggal sistem sudah melewati 23 Desember 2026. Tes deadline
+    // memberikan override SUBMISSION_DEADLINE sendiri.
+    SUBMISSION_DEADLINE: '2999-12-31T23:59:59+07:00',
     ADMIN_USERNAME,
     ADMIN_EMAIL,
     ADMIN_PASSWORD,

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import {
   DEFAULT_SUBMISSION_DEADLINE,
@@ -43,13 +43,20 @@ describe('GET /api/status — status batas pengumpulan publik', () => {
   });
 
   it('nilai default (tanpa env) memakai 23 Desember 2026 23:59 WIB', async () => {
-    const { app } = await createTestContext();
-
-    const res = await request(app).get('/api/status');
-    expect(res.body.data.deadline).toBe(DEFAULT_SUBMISSION_DEADLINE);
-    expect(res.body.data.deadline).toBe('2026-12-23T23:59:59+07:00');
-    expect(res.body.data.deadlineLabel).toBe('23 Desember 2026 pukul 23:59 WIB');
-    expect(res.body.data.isClosed).toBe(false);
+    const { app } = await createTestContext({
+      configOverrides: { SUBMISSION_DEADLINE: undefined },
+    });
+    // Simulasikan waktu sebelum tenggat agar tes tidak bergantung tanggal sistem.
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(new Date('2026-12-23T16:59:59.000Z').getTime());
+    try {
+      const res = await request(app).get('/api/status');
+      expect(res.body.data.deadline).toBe(DEFAULT_SUBMISSION_DEADLINE);
+      expect(res.body.data.deadline).toBe('2026-12-23T23:59:59+07:00');
+      expect(res.body.data.deadlineLabel).toBe('23 Desember 2026 pukul 23:59 WIB');
+      expect(res.body.data.isClosed).toBe(false);
+    } finally {
+      nowSpy.mockRestore();
+    }
   });
 });
 

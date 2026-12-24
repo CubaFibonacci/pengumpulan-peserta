@@ -1,21 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isAuthError } from '../services/api';
+import { normalizeScoreRecord } from '../utils/scoring';
 import {
   addAdminSubmission,
   clearUserSubmissions,
   deleteSubmission,
+  disqualifySubmission,
   fetchGallerySettings,
   listAdminScoreRecords,
   listAdminSubmissions,
+  reinstateSubmission,
   saveScoreRecord,
   updateGalleryPublished,
   updateSubmission,
 } from '../services/submissionService';
 
-function toScoreMap(records) {
+/**
+ * Memetakan daftar record penilaian admin menjadi map `{ [submissionId]: record }`.
+ * Record legacy / rusak dinormalkan lewat `normalizeScoreRecord`; yang invalid dilewati.
+ */
+export function toScoreMap(records) {
   const map = {};
   for (const record of records ?? []) {
-    map[record.submissionId] = record;
+    const normalized = normalizeScoreRecord(record);
+    if (normalized) map[normalized.submissionId] = normalized;
   }
   return map;
 }
@@ -162,6 +170,26 @@ export function useAdminSubmissions({ onAuthError } = {}) {
     return result;
   }, [refresh, runMutation]);
 
+  /** Tandai peserta sebagai didiskualifikasi (DIS) dengan alasan; data tetap utuh. */
+  const disqualify = useCallback(
+    async (id, reason) => {
+      const updated = await runMutation(() => disqualifySubmission(id, reason));
+      await refresh();
+      return updated;
+    },
+    [refresh, runMutation],
+  );
+
+  /** Batalkan diskualifikasi sehingga peserta kembali berstatus aktif. */
+  const reinstate = useCallback(
+    async (id) => {
+      const updated = await runMutation(() => reinstateSubmission(id));
+      await refresh();
+      return updated;
+    },
+    [refresh, runMutation],
+  );
+
   const saveScore = useCallback(
     async (submissionId, payload, options = {}) => {
       const record = await runMutation(() => saveScoreRecord(submissionId, payload, options));
@@ -192,6 +220,8 @@ export function useAdminSubmissions({ onAuthError } = {}) {
     editSubmission,
     removeSubmission,
     clearParticipants,
+    disqualify,
+    reinstate,
     saveScore,
     changeGalleryPublished,
   };

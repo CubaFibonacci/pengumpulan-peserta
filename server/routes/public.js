@@ -1,6 +1,7 @@
 import express from 'express';
 import { isValidSubmissionId, validateSubmissionPayload } from '../utils/validation.js';
 import { getSubmissionStatus, isSubmissionClosed } from '../utils/deadline.js';
+import { buildPublicLeaderboard } from '../utils/leaderboard.js';
 
 /**
  * Router publik (tanpa login). Hanya mengembalikan data yang aman untuk publik:
@@ -22,6 +23,7 @@ export function createPublicRouter({ repo, config }) {
       data: {
         ...getSubmissionStatus(config),
         galleryPublished: repo.isPublicGalleryEnabled(),
+        leaderboardPublished: repo.isLeaderboardPublished(),
       },
     });
   });
@@ -119,6 +121,24 @@ export function createPublicRouter({ repo, config }) {
     }
 
     return res.status(200).json({ data: submission });
+  });
+
+  // Leaderboard publik (rekap hasil peserta). Hanya tersedia setelah admin
+  // mempublikasikannya (`leaderboard_published` = true). Sebelum itu,
+  // endpoint ini tidak mengirim peringkat/nama peserta apa pun.
+  // Endpoint ini hanya memuat skor final Sesi 2 — skor & catatan Sesi 1
+  // (kurasi) bersifat internal admin dan tidak pernah dikirim ke publik.
+  router.get('/leaderboard', (req, res) => {
+    const leaderboardPublished = repo.isLeaderboardPublished();
+    if (!leaderboardPublished) {
+      return res.status(200).json({ data: [], leaderboardPublished: false });
+    }
+
+    const entries = buildPublicLeaderboard({
+      submissions: repo.listPublicSubmissions(),
+      publicScores: repo.listPublicScores(),
+    });
+    return res.status(200).json({ data: entries, leaderboardPublished: true });
   });
 
   return router;

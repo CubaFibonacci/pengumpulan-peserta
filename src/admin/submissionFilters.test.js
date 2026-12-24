@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { filterSubmissions, sortSubmissions } from './submissionFilters';
+import {
+  filterSubmissions,
+  getSubmissionStatusCounts,
+  isDisqualifiedSubmission,
+  sortSubmissions,
+  SUBMISSION_STATUS_TABS,
+} from './submissionFilters';
 
 const ITEMS = [
   {
@@ -124,5 +130,64 @@ describe('sortSubmissions', () => {
     const original = [...ITEMS];
     sortSubmissions(ITEMS, 'oldest');
     expect(ITEMS).toEqual(original);
+  });
+});
+
+describe('status peserta (DIS)', () => {
+  const STATUS_ITEMS = [
+    { id: 's1', members: ['Tim Aktif'], institution: 'SMAN 1 Cilegon' },
+    {
+      id: 's2',
+      members: ['Tim Diskualifikasi'],
+      institution: 'SMAN 2 Serang',
+      isDisqualified: true,
+      disqualifiedReason: 'Pelanggaran periode pengerjaan 17-23 Desember 2026.',
+    },
+    { id: 's3', members: ['Tim Lain'], institution: 'MAN 1 Serang', isDisqualified: false },
+  ];
+
+  it('menyediakan tab filter Semua, Aktif, Didiskualifikasi', () => {
+    expect(SUBMISSION_STATUS_TABS.map((tab) => tab.value)).toEqual([
+      'all',
+      'active',
+      'disqualified',
+    ]);
+  });
+
+  it('isDisqualifiedSubmission hanya true untuk flag isDisqualified === true', () => {
+    expect(isDisqualifiedSubmission({ isDisqualified: true })).toBe(true);
+    expect(isDisqualifiedSubmission({ isDisqualified: false })).toBe(false);
+    expect(isDisqualifiedSubmission({})).toBe(false);
+  });
+
+  it('menyaring daftar berdasarkan status peserta', () => {
+    expect(filterSubmissions(STATUS_ITEMS, { status: 'all' }).map((i) => i.id)).toEqual([
+      's1',
+      's2',
+      's3',
+    ]);
+    expect(filterSubmissions(STATUS_ITEMS, { status: 'active' }).map((i) => i.id)).toEqual([
+      's1',
+      's3',
+    ]);
+    expect(filterSubmissions(STATUS_ITEMS, { status: 'disqualified' }).map((i) => i.id)).toEqual([
+      's2',
+    ]);
+  });
+
+  it('menghitung jumlah per status peserta', () => {
+    expect(getSubmissionStatusCounts(STATUS_ITEMS)).toEqual({
+      all: 3,
+      active: 2,
+      disqualified: 1,
+    });
+    expect(getSubmissionStatusCounts(null)).toEqual({ all: 0, active: 0, disqualified: 0 });
+  });
+
+  it('mencari berdasarkan alasan diskualifikasi dan menggabungkan dengan status', () => {
+    expect(filterSubmissions(STATUS_ITEMS, { query: '17-23' }).map((i) => i.id)).toEqual(['s2']);
+    expect(
+      filterSubmissions(STATUS_ITEMS, { query: 'serang', status: 'disqualified' }).map((i) => i.id),
+    ).toEqual(['s2']);
   });
 });

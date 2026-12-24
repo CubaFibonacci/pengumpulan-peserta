@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowUpRight,
+  Ban,
   Building2,
   CalendarClock,
   CalendarDays,
@@ -18,12 +19,11 @@ import {
 import { useModalTransition } from '../hooks/useModalTransition';
 import { formatDateId, formatDateTimeId } from '../utils/format';
 import {
-  calculateScoreSummary,
+  calculateFinalScore,
+  calculateWeightedScore,
   formatAverageScore,
-  formatScoreNumber,
   getScoreTone,
-  MAX_TOTAL_SCORE,
-  SCORE_CRITERIA,
+  SESSION2_CRITERIA,
   SCORE_MAX,
   SCORE_MIN,
 } from '../utils/scoring';
@@ -102,9 +102,11 @@ export function ParticipantDetailModal({
   } = submission;
   const [primaryName, ...otherNames] = members;
   const namesLabel = members.join(', ');
+  const isDisqualified = submission.isDisqualified === true;
 
-  const summary = score ? calculateScoreSummary(score.scores) : null;
-  const hasScore = Boolean(summary);
+  const finalScore = score ? calculateFinalScore(score.scores) : null;
+  const weightedSummary = score ? calculateWeightedScore(score.scores, SESSION2_CRITERIA) : null;
+  const hasScore = finalScore !== null && weightedSummary !== null;
   const note = typeof score?.note === 'string' ? score.note.trim() : '';
 
   // Kunci scroll halaman, kunci fokus di dalam dialog, dan pulihkan fokus saat ditutup.
@@ -218,6 +220,12 @@ export function ParticipantDetailModal({
           </div>
 
           <div className="pdm-head-side">
+            {isDisqualified && (
+              <span className="pdm-status is-dis">
+                <Ban size={13} strokeWidth={2.6} aria-hidden="true" />
+                <span>DIS</span>
+              </span>
+            )}
             <span className={`pdm-status ${hasScore ? 'is-scored' : 'is-unscored'}`}>
               {hasScore ? (
                 <CheckCircle2 size={13} strokeWidth={2.6} aria-hidden="true" />
@@ -239,6 +247,22 @@ export function ParticipantDetailModal({
         </header>
 
         <div className="pdm-body">
+          {isDisqualified && (
+            <section className="pdm-dis" role="note" aria-label="Status diskualifikasi">
+              <span className="pdm-dis-icon" aria-hidden="true">
+                <Ban size={18} strokeWidth={2.3} />
+              </span>
+              <div className="min-w-0">
+                <h3 className="pdm-dis-title">Didiskualifikasi (DIS)</h3>
+                <p className="pdm-dis-text">
+                  Karya ini dinyatakan didiskualifikasi oleh panitia dan tidak dihitung sebagai
+                  kandidat juara pada Leaderboard PADECO 2026. Data karya tetap diarsipkan untuk
+                  keperluan audit.
+                </p>
+              </div>
+            </section>
+          )}
+
           {/* Video karya */}
           <div className="pdm-video-wrap">
             <div className="pdm-video-frame">
@@ -335,7 +359,7 @@ export function ParticipantDetailModal({
                     Hasil Penilaian Juri
                   </h3>
                   <p className="pdm-section-sub">
-                    Skor lima kriteria penilaian PADECO 2026.
+                    Skor akhir lima kriteria berbobot penilaian final PADECO 2026.
                   </p>
                 </div>
                 {score.updatedAt && (
@@ -346,33 +370,25 @@ export function ParticipantDetailModal({
                 )}
               </div>
 
-              {/* Total & rata-rata */}
+              {/* Skor akhir berbobot */}
               <div className="pdm-summary">
                 <div className="pdm-summary-main">
                   <div className="pdm-summary-block">
-                    <p className="pdm-summary-label">Total Skor</p>
+                    <p className="pdm-summary-label">Skor Akhir</p>
                     <p className="pdm-summary-value">
-                      <strong>{formatScoreNumber(summary.total)}</strong>
-                      <span>/ {MAX_TOTAL_SCORE}</span>
-                    </p>
-                  </div>
-                  <span className="pdm-summary-divider" aria-hidden="true" />
-                  <div className="pdm-summary-block">
-                    <p className="pdm-summary-label">Rata-rata Nilai</p>
-                    <p className="pdm-summary-value">
-                      <strong>{formatAverageScore(summary.average)}</strong>
+                      <strong>{formatAverageScore(finalScore)}</strong>
                       <span>/ 100</span>
                     </p>
                   </div>
                 </div>
                 <div className="pdm-summary-bar" aria-hidden="true">
-                  <span style={{ width: `${clampPercent(summary.average)}%` }} />
+                  <span style={{ width: `${clampPercent(finalScore)}%` }} />
                 </div>
               </div>
 
-              {/* Lima kriteria */}
+              {/* Lima kriteria berbobot */}
               <ul className="pdm-criteria" aria-label="Rincian skor per kriteria">
-                {SCORE_CRITERIA.map((criterion, index) => {
+                {SESSION2_CRITERIA.map((criterion, index) => {
                   const value = clampPercent(score.scores[criterion.key]);
                   const tone = getScoreTone(value);
 
@@ -383,7 +399,12 @@ export function ParticipantDetailModal({
                           <span className="pdm-criterion-num" aria-hidden="true">
                             {index + 1}
                           </span>
-                          <span>{criterion.label}</span>
+                          <span className="pdm-criterion-name">
+                            <span>{criterion.label}</span>
+                            <span className="pdm-criterion-weight">
+                              Bobot {criterion.weight}%
+                            </span>
+                          </span>
                         </p>
                         <p className={`pdm-criterion-score is-${tone}`}>
                           <strong>{value}</strong>
@@ -428,8 +449,8 @@ export function ParticipantDetailModal({
                   Belum Dinilai
                 </h3>
                 <p className="pdm-unscored-text">
-                  Karya ini sudah masuk galeri dan belum mendapat penilaian dari dewan juri. Skor
-                  lima kriteria, total, rata-rata, serta catatan juri akan tampil di sini setelah
+                  Karya ini sudah masuk galeri dan belum mendapat penilaian final dari dewan juri.
+                  Skor akhir lima kriteria berbobot serta catatan juri akan tampil di sini setelah
                   penilaian dilakukan.
                 </p>
               </div>

@@ -13,7 +13,6 @@ import {
   Gauge,
   GitBranch,
   Globe,
-  Hourglass,
   Inbox,
   PenLine,
   RefreshCw,
@@ -27,13 +26,10 @@ import {
 } from 'lucide-react';
 import { YouTubeIcon } from '../components/BrandIcons';
 import { YouTubeThumbnail } from '../components/YouTubeThumbnail';
+import { DisqualificationBadge } from './DisqualificationBadge';
 import { padTwo } from '../utils/format';
 import { getPageNumbers } from '../utils/pagination';
-import {
-  formatAverageScore,
-  formatScoreNumber,
-  MAX_TOTAL_SCORE,
-} from '../utils/scoring';
+import { formatAverageScore, formatScoreNumber, getScoreStatusLabel } from '../utils/scoring';
 import {
   buildScoringRows,
   computeScoringStats,
@@ -47,16 +43,14 @@ import {
 const PAGE_SIZE = 8;
 
 function ScoreStatusBadge({ status }) {
-  const isScored = status === 'scored';
+  const toneClass =
+    status === 'final' ? 'is-final' : status === 'session1' ? 'is-session1' : 'is-unscored';
+  const Icon = status === 'final' ? CheckCircle2 : status === 'session1' ? ClipboardCheck : Clock;
 
   return (
-    <span className={`adm-score-status ${isScored ? 'is-scored' : 'is-unscored'}`}>
-      {isScored ? (
-        <CheckCircle2 size={12} strokeWidth={2.6} aria-hidden="true" />
-      ) : (
-        <Clock size={12} strokeWidth={2.6} aria-hidden="true" />
-      )}
-      <span>{isScored ? 'Sudah Dinilai' : 'Belum Dinilai'}</span>
+    <span className={`adm-score-status ${toneClass}`}>
+      <Icon size={12} strokeWidth={2.6} aria-hidden="true" />
+      <span>{getScoreStatusLabel(status)}</span>
     </span>
   );
 }
@@ -67,6 +61,43 @@ function ScoreRankBadge({ rank }) {
     <span className="adm-score-rank" title={`Peringkat #${rank} sementara`}>
       #{rank}
     </span>
+  );
+}
+
+function getActionMeta(status) {
+  if (status === 'final') {
+    return { label: 'Edit Nilai', Icon: SquarePen, isPrimary: false };
+  }
+  if (status === 'session1') {
+    return { label: 'Lanjut Nilai', Icon: ClipboardCheck, isPrimary: true };
+  }
+  return { label: 'Beri Nilai', Icon: PenLine, isPrimary: true };
+}
+
+function ScoreValueCell({ score, summary, emptyHint = 'Belum ada nilai' }) {
+  if (score === null || score === undefined) {
+    return (
+      <div className="adm-score-total is-empty">
+        <p className="adm-score-total-main">
+          <span className="adm-score-dash">—</span>
+        </p>
+        <p className="adm-score-total-sub">{emptyHint}</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="adm-score-total">
+      <p className="adm-score-total-main">
+        <strong>{formatAverageScore(score)}</strong>
+        <span>/ 100</span>
+      </p>
+      <p className="adm-score-total-sub">
+        {summary
+          ? `Total ${formatScoreNumber(summary.weighted)}/${summary.maxWeight}`
+          : 'Skala 0–100'}
+      </p>
+    </div>
   );
 }
 
@@ -118,8 +149,9 @@ function ScoreWorkLinks({ item }) {
 }
 
 /**
- * Halaman penilaian juri: ringkasan status penilaian, pencarian, filter status,
- * papan peringkat (skor tertinggi), serta tombol Beri Nilai / Edit Nilai.
+ * Halaman penilaian juri: ringkasan status penilaian dua sesi (Sesi 1 Kurasi &
+ * Sesi 2 Final), pencarian, filter status, papan peringkat skor final, serta
+ * tombol Beri Nilai / Lanjut Nilai / Edit Nilai.
  */
 export function AdminScoring({
   submissions,
@@ -165,37 +197,39 @@ export function AdminScoring({
       key: 'total',
       label: 'Total Karya Masuk',
       value: padTwo(stats.totalWorks),
-      hint: `${stats.scoredCount} sudah dinilai · ${stats.unscoredCount} belum dinilai`,
+      hint: `${stats.unscoredCount} belum dinilai · ${stats.session1DoneCount} sudah Sesi 1`,
       icon: FileVideo2,
       tone: 'navy',
     },
     {
-      key: 'scored',
-      label: 'Sudah Dinilai',
-      value: padTwo(stats.scoredCount),
+      key: 'session1',
+      label: 'Sesi 1 Selesai',
+      value: padTwo(stats.session1DoneCount),
+      hint:
+        stats.session1DoneCount > 0
+          ? `${stats.session1OnlyCount} menunggu Sesi 2 · rata-rata ${
+              stats.session1Average === null ? '—' : formatAverageScore(stats.session1Average)
+            }`
+          : 'Belum ada karya dinilai Sesi 1',
+      icon: ClipboardCheck,
+      tone: 'amber',
+    },
+    {
+      key: 'final',
+      label: 'Final Selesai',
+      value: padTwo(stats.finalCount),
       hint:
         stats.totalWorks > 0
-          ? `${stats.completionRate}% karya tampil sudah punya skor`
+          ? `${stats.completionRate}% karya tampil sudah punya nilai final`
           : 'Belum ada karya untuk dinilai',
       icon: Trophy,
       tone: 'green',
     },
     {
-      key: 'unscored',
-      label: 'Belum Dinilai',
-      value: padTwo(stats.unscoredCount),
-      hint:
-        stats.unscoredCount > 0
-          ? 'Masih menunggu penilaian juri'
-          : 'Semua karya sudah dinilai',
-      icon: Hourglass,
-      tone: 'amber',
-    },
-    {
       key: 'average',
-      label: 'Rata-rata Skor Keseluruhan',
+      label: 'Rata-rata Skor Final',
       value: stats.overallAverage === null ? '—' : formatAverageScore(stats.overallAverage),
-      hint: 'Skala 0–100 dari karya yang sudah dinilai',
+      hint: 'Skala 0–100 dari karya dengan Sesi 2',
       icon: Gauge,
       tone: 'blue',
     },
@@ -252,8 +286,9 @@ export function AdminScoring({
           </p>
           <h1 className="adm-page-title">Penilaian karya peserta</h1>
           <p className="adm-page-sub">
-            Beri skor 0–100 untuk lima kriteria penilaian. Total dan rata-rata dihitung otomatis,
-            lalu langsung tampil di halaman detail karya pada galeri publik.
+            Penilaian dua sesi: Sesi 1 (Kurasi) 3 kriteria dengan total bobot 60%, lalu Sesi 2
+            (Final) 5 kriteria dengan total bobot 100%. Skor berbobot dihitung otomatis dan skor
+            final langsung tampil di halaman detail karya pada galeri publik.
           </p>
         </div>
       </div>
@@ -306,8 +341,8 @@ export function AdminScoring({
                 type="search"
                 value={query}
                 onChange={handleQueryChange}
-                placeholder="Cari nama, institusi, ID video, atau tautan..."
-                aria-label="Cari karya yang akan dinilai berdasarkan nama, institusi, ID video, atau tautan"
+                placeholder="Cari nama, institusi, ID video, catatan, atau tautan..."
+                aria-label="Cari karya yang akan dinilai berdasarkan nama, institusi, ID video, catatan, atau tautan"
                 autoComplete="off"
                 enterKeyHint="search"
               />
@@ -417,8 +452,8 @@ export function AdminScoring({
             <div className="adm-score-table-wrap">
               <table className="adm-score-table">
                 <caption className="sr-only">
-                  Daftar karya peserta PADECO 2026 beserta status penilaian, total skor, dan aksi
-                  memberi nilai
+                  Daftar karya peserta PADECO 2026 beserta status penilaian, skor Sesi 1, skor final
+                  Sesi 2, dan aksi memberi nilai
                 </caption>
                 <thead>
                   <tr>
@@ -427,7 +462,8 @@ export function AdminScoring({
                     <th scope="col">Link YouTube</th>
                     <th scope="col">Tautan Karya</th>
                     <th scope="col">Status Penilaian</th>
-                    <th scope="col">Total Skor</th>
+                    <th scope="col">Skor Sesi 1</th>
+                    <th scope="col">Skor Final (Sesi 2)</th>
                     <th scope="col" className="adm-score-th-action">
                       Aksi
                     </th>
@@ -436,8 +472,9 @@ export function AdminScoring({
                 <tbody>
                   {pageItems.map((item) => {
                     const lead = item.members[0];
-                    const isScored = item.status === 'scored';
                     const otherMembers = item.members.slice(1);
+                    const action = getActionMeta(item.status);
+                    const ActionIcon = action.Icon;
 
                     return (
                       <tr key={item.id} className="adm-row adm-score-row">
@@ -490,44 +527,39 @@ export function AdminScoring({
                           <ScoreWorkLinks item={item} />
                         </td>
                         <td>
-                          <ScoreStatusBadge status={item.status} />
+                          <div className="adm-stack-badges">
+                            <ScoreStatusBadge status={item.status} />
+                            {item.isDisqualified && (
+                              <DisqualificationBadge reason={item.disqualifiedReason} />
+                            )}
+                          </div>
                         </td>
-                        <td>
-                          {isScored ? (
-                            <div className="adm-score-total">
-                              <p className="adm-score-total-main">
-                                <strong>{formatScoreNumber(item.summary.total)}</strong>
-                                <span>/ {MAX_TOTAL_SCORE}</span>
-                              </p>
-                              <p className="adm-score-total-sub">
-                                Rata-rata {formatAverageScore(item.summary.average)}
-                              </p>
-                            </div>
-                          ) : (
-                            <div className="adm-score-total is-empty">
-                              <p className="adm-score-total-main">
-                                <span className="adm-score-dash">—</span>
-                              </p>
-                              <p className="adm-score-total-sub">Belum ada nilai</p>
-                            </div>
-                          )}
+                        <td className="adm-score-score-cell">
+                          <ScoreValueCell
+                            score={item.session1Score}
+                            summary={item.session1Summary}
+                            emptyHint="Belum dinilai"
+                          />
+                        </td>
+                        <td className="adm-score-score-cell">
+                          <ScoreValueCell
+                            score={item.finalScore}
+                            summary={item.finalSummary}
+                            emptyHint="Belum final"
+                          />
                         </td>
                         <td>
                           <div className="adm-score-action-cell">
                             <button
                               type="button"
                               className={`adm-btn adm-btn-sm adm-score-action-btn ${
-                                isScored ? 'adm-btn-secondary' : 'adm-btn-primary'
+                                action.isPrimary ? 'adm-btn-primary' : 'adm-btn-secondary'
                               }`}
                               onClick={() => onScore(item)}
-                              aria-label={`${isScored ? 'Edit nilai' : 'Beri nilai'} karya ${lead}`}
+                              aria-label={`${action.label} karya ${lead}`}
                             >
-                              {isScored ? (
-                                <SquarePen size={13} strokeWidth={2.3} aria-hidden="true" />
-                              ) : (
-                                <PenLine size={13} strokeWidth={2.3} aria-hidden="true" />
-                              )}
-                              <span>{isScored ? 'Edit Nilai' : 'Beri Nilai'}</span>
+                              <ActionIcon size={13} strokeWidth={2.3} aria-hidden="true" />
+                              <span>{action.label}</span>
                             </button>
                           </div>
                         </td>
@@ -542,8 +574,9 @@ export function AdminScoring({
             <ul className="adm-score-cards">
               {pageItems.map((item) => {
                 const lead = item.members[0];
-                const isScored = item.status === 'scored';
                 const otherMembers = item.members.slice(1);
+                const action = getActionMeta(item.status);
+                const ActionIcon = action.Icon;
 
                 return (
                   <li key={item.id} className="adm-card-item adm-score-card">
@@ -579,18 +612,21 @@ export function AdminScoring({
                         </p>
                         <div className="adm-card-badges">
                           <ScoreStatusBadge status={item.status} />
+                          {item.isDisqualified && (
+                            <DisqualificationBadge reason={item.disqualifiedReason} />
+                          )}
                         </div>
                       </div>
                     </div>
 
                     <div className="adm-score-card-metrics">
                       <div className="adm-score-metric">
-                        <p className="adm-score-metric-label">Total Skor</p>
+                        <p className="adm-score-metric-label">Skor Sesi 1</p>
                         <p className="adm-score-metric-value">
-                          {isScored ? (
+                          {item.session1Score !== null ? (
                             <>
-                              {formatScoreNumber(item.summary.total)}
-                              <span>/ {MAX_TOTAL_SCORE}</span>
+                              {formatAverageScore(item.session1Score)}
+                              <span>/ 100</span>
                             </>
                           ) : (
                             <span className="adm-score-dash">—</span>
@@ -598,11 +634,11 @@ export function AdminScoring({
                         </p>
                       </div>
                       <div className="adm-score-metric">
-                        <p className="adm-score-metric-label">Rata-rata</p>
+                        <p className="adm-score-metric-label">Skor Final (Sesi 2)</p>
                         <p className="adm-score-metric-value">
-                          {isScored ? (
+                          {item.finalScore !== null ? (
                             <>
-                              {formatAverageScore(item.summary.average)}
+                              {formatAverageScore(item.finalScore)}
                               <span>/ 100</span>
                             </>
                           ) : (
@@ -651,17 +687,13 @@ export function AdminScoring({
                       <button
                         type="button"
                         className={`adm-btn adm-btn-sm adm-score-action-btn ${
-                          isScored ? 'adm-btn-secondary' : 'adm-btn-primary'
+                          action.isPrimary ? 'adm-btn-primary' : 'adm-btn-secondary'
                         }`}
                         onClick={() => onScore(item)}
-                        aria-label={`${isScored ? 'Edit nilai' : 'Beri nilai'} karya ${lead}`}
+                        aria-label={`${action.label} karya ${lead}`}
                       >
-                        {isScored ? (
-                          <SquarePen size={13} strokeWidth={2.3} aria-hidden="true" />
-                        ) : (
-                          <PenLine size={13} strokeWidth={2.3} aria-hidden="true" />
-                        )}
-                        <span>{isScored ? 'Edit Nilai' : 'Beri Nilai'}</span>
+                        <ActionIcon size={13} strokeWidth={2.3} aria-hidden="true" />
+                        <span>{action.label}</span>
                       </button>
                     </div>
                   </li>

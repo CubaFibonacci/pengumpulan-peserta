@@ -66,14 +66,18 @@ function getTableColumns(db, table) {
 }
 
 /**
- * Membuat tabel & indeks bila belum ada, memigrasikan database versi lama,
- * dan membersihkan sisa data demo (idempoten).
+ * Membuat tabel & indeks bila belum ada, menambahkan kolom baru secara aditif,
+ * dan mem-backfill penilaian lama ke sesi 2 tanpa menghapus data apa pun.
+ * Aman & idempoten dipanggil berulang kali.
  *
  * Langkah migrasi untuk database lama:
  * 1. Tambah kolom `github_url` & `deployment_url` (nullable) bila belum ada.
- * 2. Hapus baris karya demo (`is_demo = 1`) beserta penilaiannya — data peserta
- *    dan akun admin tidak disentuh.
- * 3. Hapus tabel `score_defaults` dan indeks `idx_submissions_visibility` peninggalan fitur demo.
+ * 2. Tambah kolom status diskualifikasi (`disqualified`, `disqualified_reason`,
+ *    `disqualified_at`, `disqualified_by`) bila belum ada. Bersifat aditif: baris
+ *    peserta lama otomatis berstatus aktif (`disqualified = 0`) dan data tidak dihapus.
+ * 3. Salin baris `scores` lama yang valid (lima kriteria bilangan bulat 0–100)
+ *    ke `session_scores` sebagai sesi 2 dengan `INSERT OR IGNORE`. Baris demo,
+ *    tabel `score_defaults`, indeks lama, dan data peserta TIDAK dihapus.
  *
  * @param {import('better-sqlite3').Database} db
  */
@@ -87,18 +91,54 @@ export function migrate(db) {
   if (!submissionColumns.includes('deployment_url')) {
     db.exec('ALTER TABLE submissions ADD COLUMN deployment_url TEXT');
   }
+  // Status diskualifikasi (DIS). SQLite tidak mendukung `ADD COLUMN IF NOT EXISTS`,
+  // jadi keberadaan kolom diperiksa lebih dulu lewat PRAGMA table_info.
+  if (!submissionColumns.includes('disqualified')) {
+    db.exec('ALTER TABLE submissions ADD COLUMN disqualified INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!submissionColumns.includes('disqualified_reason')) {
+    db.exec('ALTER TABLE submissions ADD COLUMN disqualified_reason TEXT');
+  }
+  if (!submissionColumns.includes('disqualified_at')) {
+    db.exec('ALTER TABLE submissions ADD COLUMN disqualified_at TEXT');
+  }
+  if (!submissionColumns.includes('disqualified_by')) {
+    db.exec('ALTER TABLE submissions ADD COLUMN disqualified_by INTEGER');
+  }
 
-  const cleanupLegacyDemo = db.transaction(() => {
-    if (submissionColumns.includes('is_demo')) {
-      db.prepare(
-        'DELETE FROM scores WHERE submission_id IN (SELECT id FROM submissions WHERE is_demo = 1)',
-      ).run();
-      db.prepare('DELETE FROM submissions WHERE is_demo = 1').run();
-    }
-    db.exec('DROP INDEX IF EXISTS idx_submissions_visibility');
-    db.exec('DROP TABLE IF EXISTS score_defaults');
+  // Backfill non-destruktif penilaian lama → sesi 2 (final). Hanya baris skor
+  // valid yang disalin; baris `scores` asli tetap utuh sebagai arsip.
+  const backfillLegacyScores = db.transaction(() => {
+    db.prepare(
+      `INSERT OR IGNORE INTO session_scores
+         (submission_id, session, live_demo, technical, functionality, presentation, uiux, note, scored_by, updated_at)
+       SELECT
+         s.submission_id,
+         2,
+         s.live_demo,
+         s.technical,
+         s.functionality,
+         s.presentation,
+         s.uiux,
+         COALESCE(s.note, ''),
+         u.id,
+         COALESCE(
+           NULLIF(s.updated_at, ''),
+           NULLIF(sub.updated_at, ''),
+           sub.created_at,
+           strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         )
+       FROM scores s
+       JOIN submissions sub ON sub.id = s.submission_id
+       LEFT JOIN users u ON u.id = s.scored_by
+       WHERE typeof(s.live_demo) = 'integer' AND s.live_demo BETWEEN 0 AND 100
+         AND typeof(s.technical) = 'integer' AND s.technical BETWEEN 0 AND 100
+         AND typeof(s.functionality) = 'integer' AND s.functionality BETWEEN 0 AND 100
+         AND typeof(s.presentation) = 'integer' AND s.presentation BETWEEN 0 AND 100
+         AND typeof(s.uiux) = 'integer' AND s.uiux BETWEEN 0 AND 100`,
+    ).run();
   });
-  cleanupLegacyDemo();
+  backfillLegacyScores();
 
   return db;
 }

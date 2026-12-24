@@ -1,6 +1,12 @@
 /**
  * Aturan, validasi, dan perhitungan penilaian juri PADECO 2026.
- * Setiap kriteria diberi skor bilangan bulat 0–100; total maksimal 500.
+ * Setiap kriteria diberi skor bilangan bulat 0–100.
+ *
+ * Sistem penilaian terdiri dari dua sesi:
+ * - Sesi 1 (Kurasi): 3 kriteria, total bobot 60%.
+ * - Sesi 2 (Final): 5 kriteria, total bobot 100%.
+ *
+ * Kriteria & fungsi lama (skala total 500) dipertahankan untuk kompatibilitas.
  */
 
 export const SCORE_MIN = 0;
@@ -9,8 +15,8 @@ export const DEFAULT_CRITERION_SCORE = 75;
 export const SCORE_NOTE_MAX_LENGTH = 500;
 
 /**
- * Lima kriteria penilaian resmi. Urutan di sini dipakai di modal penilaian
- * admin maupun di modal detail peserta publik.
+ * Lima kriteria penilaian format lama (dipertahankan untuk kompatibilitas).
+ * Urutan di sini sama dengan format skor publik lama.
  */
 export const SCORE_CRITERIA = [
   {
@@ -47,6 +53,89 @@ export const SCORE_CRITERIA = [
 
 export const SCORE_CRITERION_KEYS = SCORE_CRITERIA.map((criterion) => criterion.key);
 export const MAX_TOTAL_SCORE = SCORE_MAX * SCORE_CRITERIA.length;
+
+/** Sesi 1 — Penilaian Awal / Kurasi (total bobot 60%). */
+export const SESSION1_CRITERIA = [
+  {
+    key: 'liveDemo',
+    label: 'Demonstrasi Live & Eksekusi Agen AI',
+    shortLabel: 'Demonstrasi Live',
+    description: 'Kelancaran demo langsung dan kemampuan agen AI menjalankan tugas.',
+    weight: 30,
+  },
+  {
+    key: 'functionality',
+    label: 'Fungsionalitas & Stabilitas Aplikasi',
+    shortLabel: 'Fungsionalitas',
+    description: 'Kesesuaian fitur dengan kebutuhan serta kestabilan aplikasi saat diuji.',
+    weight: 20,
+  },
+  {
+    key: 'uiux',
+    label: 'UI/UX & Kesiapan Pengguna',
+    shortLabel: 'UI/UX',
+    description: 'Pengalaman pengguna, desain antarmuka, dan kesiapan produk digunakan.',
+    weight: 10,
+  },
+];
+
+/** Sesi 2 — Penilaian Final (total bobot 100%). */
+export const SESSION2_CRITERIA = [
+  {
+    key: 'liveDemo',
+    label: 'Demonstrasi Live & Eksekusi Agen AI',
+    shortLabel: 'Demonstrasi Live',
+    description: 'Kelancaran demo langsung dan kemampuan agen AI menjalankan tugas.',
+    weight: 30,
+  },
+  {
+    key: 'functionality',
+    label: 'Fungsionalitas & Stabilitas Aplikasi',
+    shortLabel: 'Fungsionalitas',
+    description: 'Kesesuaian fitur dengan kebutuhan serta kestabilan aplikasi saat diuji.',
+    weight: 20,
+  },
+  {
+    key: 'uiux',
+    label: 'UI/UX & Kesiapan Pengguna',
+    shortLabel: 'UI/UX',
+    description: 'Pengalaman pengguna, desain antarmuka, dan kesiapan produk digunakan.',
+    weight: 10,
+  },
+  {
+    key: 'technical',
+    label: 'Penguasaan Teknis & Tanya Jawab',
+    shortLabel: 'Penguasaan Teknis',
+    description: 'Pemahaman solusi, arsitektur, dan ketangguhan saat sesi tanya jawab.',
+    weight: 25,
+  },
+  {
+    key: 'presentation',
+    label: 'Kualitas Presentasi & Pitch Deck (10 menit)',
+    shortLabel: 'Presentasi',
+    description: 'Kejelasan alur presentasi, kualitas materi, dan kekuatan pitch.',
+    weight: 15,
+  },
+];
+
+export const SESSION1_CRITERION_KEYS = SESSION1_CRITERIA.map((criterion) => criterion.key);
+export const SESSION2_CRITERION_KEYS = SESSION2_CRITERIA.map((criterion) => criterion.key);
+
+export const SESSION1_WEIGHTS = Object.freeze(
+  Object.fromEntries(SESSION1_CRITERIA.map((criterion) => [criterion.key, criterion.weight])),
+);
+export const SESSION2_WEIGHTS = Object.freeze(
+  Object.fromEntries(SESSION2_CRITERIA.map((criterion) => [criterion.key, criterion.weight])),
+);
+
+export const SESSION1_MAX_WEIGHT = SESSION1_CRITERIA.reduce(
+  (total, criterion) => total + criterion.weight,
+  0,
+);
+export const SESSION2_MAX_WEIGHT = SESSION2_CRITERIA.reduce(
+  (total, criterion) => total + criterion.weight,
+  0,
+);
 
 const averageFormatter = new Intl.NumberFormat('id-ID', {
   minimumFractionDigits: 1,
@@ -114,9 +203,28 @@ export function parseCriterionScore(raw) {
   return { value, error: '' };
 }
 
+function isValidScoreValue(value) {
+  return (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= SCORE_MIN &&
+    value <= SCORE_MAX
+  );
+}
+
+function isValidScoreSet(scores, keys) {
+  if (!scores || typeof scores !== 'object') return false;
+  return keys.every((key) => isValidScoreValue(scores[key]));
+}
+
+function getSessionCriteria(session) {
+  if (session === 1) return SESSION1_CRITERIA;
+  if (session === 2) return SESSION2_CRITERIA;
+  return [];
+}
+
 /**
- * Nilai awal form penilaian. Jika sudah ada skor tersimpan, pakai nilai itu;
- * jika belum, semua kriteria dimulai dari 75 agar juri bisa langsung menyesuaikan.
+ * Nilai awal form penilaian format lama (5 kriteria).
  *
  * @param {{ scores?: Record<string, number>, note?: string } | null | undefined} record
  * @returns {{ liveDemo: string, technical: string, functionality: string, presentation: string, uiux: string, note: string }}
@@ -132,7 +240,36 @@ export function createScoreDraft(record) {
 }
 
 /**
- * Memvalidasi draft form (nilai masih berupa string dari input).
+ * Nilai awal form penilaian satu sesi. Default tiap kriteria 75; untuk Sesi 2,
+ * tiga kriteria bersama dapat di-prefill dari entri Sesi 1 (fallback) selama
+ * entri Sesi 2 belum memiliki nilainya sendiri.
+ *
+ * @param {{ scores?: Record<string, number>, note?: string } | null | undefined} entry
+ * @param {1 | 2} session
+ * @param {{ scores?: Record<string, number> } | null | undefined} [fallbackEntry]
+ * @returns {Record<string, string>}
+ */
+export function createSessionDraft(entry, session, fallbackEntry = null) {
+  const criteria = getSessionCriteria(session);
+  const draft = { note: typeof entry?.note === 'string' ? entry.note : '' };
+
+  for (const criterion of criteria) {
+    const ownValue = entry?.scores?.[criterion.key];
+    const fallbackValue = fallbackEntry?.scores?.[criterion.key];
+    let value = DEFAULT_CRITERION_SCORE;
+    if (typeof ownValue === 'number' && Number.isFinite(ownValue)) {
+      value = ownValue;
+    } else if (typeof fallbackValue === 'number' && Number.isFinite(fallbackValue)) {
+      value = fallbackValue;
+    }
+    draft[criterion.key] = String(value);
+  }
+
+  return draft;
+}
+
+/**
+ * Memvalidasi draft form penilaian format lama (5 kriteria).
  *
  * @param {Record<string, unknown>} draft
  * @returns {{ valid: boolean, errors: Record<string, string>, payload: { scores: Record<string, number>, note: string } | null }}
@@ -158,7 +295,43 @@ export function validateScoreDraft(draft) {
 }
 
 /**
- * Validasi lapis kedua untuk data yang akan disimpan (nilai sudah berupa angka).
+ * Memvalidasi draft form penilaian untuk satu sesi (1 atau 2).
+ *
+ * @param {Record<string, unknown>} draft
+ * @param {1 | 2} session
+ * @returns {{ valid: boolean, errors: Record<string, string>, payload: { session: 1 | 2, scores: Record<string, number>, note: string } | null }}
+ */
+export function validateSessionDraft(draft, session) {
+  const criteria = getSessionCriteria(session);
+  if (criteria.length === 0) {
+    return {
+      valid: false,
+      errors: { session: 'Sesi penilaian tidak valid.' },
+      payload: null,
+    };
+  }
+
+  const source = draft && typeof draft === 'object' ? draft : {};
+  const errors = {};
+  const scores = {};
+
+  criteria.forEach((criterion) => {
+    const { value, error } = parseCriterionScore(source[criterion.key]);
+    if (error) errors[criterion.key] = error;
+    else scores[criterion.key] = value;
+  });
+
+  const note = typeof source.note === 'string' ? source.note.trim() : '';
+  if (note.length > SCORE_NOTE_MAX_LENGTH) {
+    errors.note = `Catatan maksimal ${SCORE_NOTE_MAX_LENGTH} karakter.`;
+  }
+
+  const valid = Object.keys(errors).length === 0;
+  return { valid, errors, payload: valid ? { session, scores, note } : null };
+}
+
+/**
+ * Validasi lapis kedua untuk data format lama yang akan disimpan (nilai angka).
  *
  * @param {unknown} payload
  * @returns {{ valid: boolean, fieldErrors: Record<string, string>, payload: { scores: Record<string, number>, note: string } | null }}
@@ -182,8 +355,72 @@ export function validateScorePayload(payload) {
 }
 
 /**
- * Ringkasan total & rata-rata dari skor lengkap yang valid.
- * Mengembalikan null bila ada kriteria yang hilang/tidak valid.
+ * Skor berbobot untuk sekumpulan kriteria (mis. `SESSION1_CRITERIA` atau
+ * `SESSION2_CRITERIA`). Mengembalikan null bila ada kriteria hilang/tidak valid.
+ *
+ * `weighted = Σ(skor × bobot) / 100` (skala 0–maxWeight)
+ * `score = weighted / maxWeight × 100` (skala 0–100)
+ *
+ * @param {Record<string, unknown> | null | undefined} scores
+ * @param {Array<{ key: string, weight: number }>} criteria
+ * @returns {{ weighted: number, maxWeight: number, score: number } | null}
+ */
+export function calculateWeightedScore(scores, criteria) {
+  if (!scores || typeof scores !== 'object' || !Array.isArray(criteria) || criteria.length === 0) {
+    return null;
+  }
+
+  let weighted = 0;
+  let maxWeight = 0;
+
+  for (const criterion of criteria) {
+    if (!criterion || typeof criterion.key !== 'string') return null;
+    if (typeof criterion.weight !== 'number' || !Number.isFinite(criterion.weight) || criterion.weight <= 0) {
+      return null;
+    }
+    const value = scores[criterion.key];
+    if (!isValidScoreValue(value)) return null;
+    weighted += (value * criterion.weight) / 100;
+    maxWeight += criterion.weight;
+  }
+
+  if (maxWeight <= 0) return null;
+  return { weighted, maxWeight, score: (weighted / maxWeight) * 100 };
+}
+
+/**
+ * Skor Sesi 1 (Kurasi) berskala 0–100:
+ * `(liveDemo×30 + functionality×20 + uiux×10) / 60`.
+ *
+ * @param {Record<string, unknown> | null | undefined} scores
+ * @returns {number | null}
+ */
+export function calculateSession1Score(scores) {
+  if (!isValidScoreSet(scores, SESSION1_CRITERION_KEYS)) return null;
+  return (scores.liveDemo * 30 + scores.functionality * 20 + scores.uiux * 10) / 60;
+}
+
+/**
+ * Skor Final Sesi 2 berskala 0–100:
+ * `(liveDemo×30 + functionality×20 + uiux×10 + technical×25 + presentation×15) / 100`.
+ *
+ * @param {Record<string, unknown> | null | undefined} scores
+ * @returns {number | null}
+ */
+export function calculateFinalScore(scores) {
+  if (!isValidScoreSet(scores, SESSION2_CRITERION_KEYS)) return null;
+  return (
+    (scores.liveDemo * 30 +
+      scores.functionality * 20 +
+      scores.uiux * 10 +
+      scores.technical * 25 +
+      scores.presentation * 15) /
+    100
+  );
+}
+
+/**
+ * Ringkasan total & rata-rata dari skor lengkap format lama (5 kriteria).
  *
  * @param {Record<string, unknown> | null | undefined} scores
  * @returns {{ total: number, average: number } | null}
@@ -204,8 +441,7 @@ export function calculateScoreSummary(scores) {
 }
 
 /**
- * Ringkasan langsung (real-time) dari draft form. Kriteria yang belum valid
- * tidak diikutkan ke total, dan `isComplete` menandai apakah kelima kriteria siap.
+ * Ringkasan langsung (real-time) dari draft form format lama.
  *
  * @param {Record<string, unknown>} draft
  * @returns {{ total: number, average: number, completed: number, isComplete: boolean }}
@@ -232,11 +468,72 @@ export function summarizeScoreDraft(draft) {
 }
 
 /**
- * Menormalkan satu record penilaian dari API/database.
- * Record rusak atau tidak lengkap diabaikan (null).
+ * Ringkasan real-time draft penilaian satu sesi: total berbobot (skala
+ * 0–maxWeight) dan skor ekuivalen 0–100. Kriteria yang belum valid diabaikan.
+ *
+ * @param {Record<string, unknown>} draft
+ * @param {1 | 2} session
+ * @returns {{ weighted: number, maxWeight: number, score: number, completed: number, isComplete: boolean, criteriaCount: number }}
+ */
+export function summarizeSessionDraft(draft, session) {
+  const criteria = getSessionCriteria(session);
+  const source = draft && typeof draft === 'object' ? draft : {};
+  let weighted = 0;
+  let completed = 0;
+
+  for (const criterion of criteria) {
+    const { value, error } = parseCriterionScore(source[criterion.key]);
+    if (!error) {
+      weighted += (value * criterion.weight) / 100;
+      completed += 1;
+    }
+  }
+
+  const maxWeight = criteria.reduce((total, criterion) => total + criterion.weight, 0);
+  const score = maxWeight > 0 ? (weighted / maxWeight) * 100 : 0;
+
+  return {
+    weighted,
+    maxWeight,
+    score,
+    completed,
+    isComplete: criteria.length > 0 && completed === criteria.length,
+    criteriaCount: criteria.length,
+  };
+}
+
+function normalizeSessionEntry(entry, session) {
+  if (!entry || typeof entry !== 'object') return null;
+
+  const criteria = getSessionCriteria(session);
+  const keys = criteria.map((criterion) => criterion.key);
+  if (!isValidScoreSet(entry.scores, keys)) return null;
+
+  const updatedDate = new Date(entry.updatedAt);
+  if (Number.isNaN(updatedDate.getTime())) return null;
+
+  const scores = {};
+  keys.forEach((key) => {
+    scores[key] = entry.scores[key];
+  });
+
+  const note =
+    typeof entry.note === 'string' ? entry.note.trim().slice(0, SCORE_NOTE_MAX_LENGTH) : '';
+
+  return { scores, note, updatedAt: updatedDate.toISOString() };
+}
+
+/**
+ * Menormalkan satu record penilaian dari API/database menjadi bentuk admin:
+ * `{ submissionId, session1, session2, updatedAt }`.
+ *
+ * - Record legacy `{ submissionId, scores, note, updatedAt }` dipetakan ke `session2`.
+ * - Entri sesi yang tidak valid diabaikan (null).
+ * - `updatedAt` level atas diturunkan dari entri valid terbaru.
+ * - Bila tidak ada entri sesi valid, mengembalikan null.
  *
  * @param {unknown} raw
- * @returns {{ submissionId: string, scores: Record<string, number>, note: string, updatedAt: string } | null}
+ * @returns {{ submissionId: string, session1: { scores: Record<string, number>, note: string, updatedAt: string } | null, session2: { scores: Record<string, number>, note: string, updatedAt: string } | null, updatedAt: string } | null}
  */
 export function normalizeScoreRecord(raw) {
   if (!raw || typeof raw !== 'object') return null;
@@ -244,25 +541,62 @@ export function normalizeScoreRecord(raw) {
   const submissionId = typeof raw.submissionId === 'string' ? raw.submissionId.trim() : '';
   if (!submissionId) return null;
 
-  const summary = calculateScoreSummary(raw.scores);
-  if (!summary) return null;
+  const session1 = normalizeSessionEntry(raw.session1, 1);
+  const session2 = normalizeSessionEntry(raw.session2, 2);
 
-  const scores = {};
-  SCORE_CRITERION_KEYS.forEach((key) => {
-    scores[key] = raw.scores[key];
-  });
+  if (session1 || session2) {
+    const updatedAt = [session1, session2]
+      .filter(Boolean)
+      .map((entry) => entry.updatedAt)
+      .sort()
+      .at(-1);
+    return { submissionId, session1, session2, updatedAt };
+  }
 
-  const updatedDate = new Date(raw.updatedAt);
-  if (Number.isNaN(updatedDate.getTime())) return null;
+  // Fallback kompatibilitas: record lama 5 kriteria dianggap sebagai Sesi 2.
+  if (raw.scores !== undefined) {
+    const legacySession2 = normalizeSessionEntry(
+      { scores: raw.scores, note: raw.note, updatedAt: raw.updatedAt },
+      2,
+    );
+    if (legacySession2) {
+      return {
+        submissionId,
+        session1: null,
+        session2: legacySession2,
+        updatedAt: legacySession2.updatedAt,
+      };
+    }
+  }
 
-  const note = typeof raw.note === 'string' ? raw.note.trim().slice(0, SCORE_NOTE_MAX_LENGTH) : '';
+  return null;
+}
 
-  return {
-    submissionId,
-    scores,
-    note,
-    updatedAt: updatedDate.toISOString(),
-  };
+/**
+ * Status penilaian satu karya: `'final'` (Sesi 2 ada), `'session1'` (baru Sesi 1),
+ * atau `'unscored'` (belum dinilai).
+ *
+ * @param {unknown} record
+ * @returns {'final' | 'session1' | 'unscored'}
+ */
+export function getScoreStatus(record) {
+  const normalized = normalizeScoreRecord(record);
+  if (!normalized) return 'unscored';
+  if (normalized.session2) return 'final';
+  if (normalized.session1) return 'session1';
+  return 'unscored';
+}
+
+/**
+ * Label tampilan status penilaian.
+ *
+ * @param {'final' | 'session1' | 'unscored' | string} status
+ * @returns {'Final Selesai' | 'Sesi 1 Selesai' | 'Belum Dinilai'}
+ */
+export function getScoreStatusLabel(status) {
+  if (status === 'final') return 'Final Selesai';
+  if (status === 'session1') return 'Sesi 1 Selesai';
+  return 'Belum Dinilai';
 }
 
 /**

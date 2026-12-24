@@ -9,6 +9,18 @@ export const SORT_OPTIONS = [
   { value: 'institution-az', label: 'Institusi A–Z' },
 ];
 
+/** Filter status peserta pada Manajemen Karya (`Semua`, `Aktif`, `Didiskualifikasi`). */
+export const SUBMISSION_STATUS_TABS = [
+  { value: 'all', label: 'Semua' },
+  { value: 'active', label: 'Aktif' },
+  { value: 'disqualified', label: 'Didiskualifikasi' },
+];
+
+/** True bila karya berstatus didiskualifikasi (DIS). */
+export function isDisqualifiedSubmission(item) {
+  return item?.isDisqualified === true;
+}
+
 /**
  * Menggabungkan teks yang bisa dicari dari satu karya.
  * @param {object} item
@@ -23,24 +35,42 @@ export function getSubmissionSearchText(item) {
       item.youtubeUrl ?? '',
       item.githubUrl ?? '',
       item.deploymentUrl ?? '',
+      item.disqualifiedReason ?? '',
     ].join(' '),
   );
 }
 
 /**
- * Memfilter karya berdasarkan kata kunci pencarian.
+ * Jumlah karya per status peserta untuk tab filter: `{ all, active, disqualified }`.
  *
  * @param {Array<object>} submissions
- * @param {{ query?: string }} [filters]
+ * @returns {{ all: number, active: number, disqualified: number }}
+ */
+export function getSubmissionStatusCounts(submissions) {
+  const list = Array.isArray(submissions) ? submissions : [];
+  let disqualified = 0;
+  for (const item of list) if (isDisqualifiedSubmission(item)) disqualified += 1;
+  return { all: list.length, active: list.length - disqualified, disqualified };
+}
+
+/**
+ * Memfilter karya berdasarkan kata kunci pencarian dan status peserta
+ * (`all` | `active` | `disqualified`). Alasan diskualifikasi ikut dapat dicari.
+ *
+ * @param {Array<object>} submissions
+ * @param {{ query?: string, status?: 'all' | 'active' | 'disqualified' }} [filters]
  * @returns {Array<object>}
  */
-export function filterSubmissions(submissions, { query = '' } = {}) {
+export function filterSubmissions(submissions, { query = '', status = 'all' } = {}) {
   const all = Array.isArray(submissions) ? submissions : [];
   const normalizedQuery = normalizeSearchText(query);
 
-  if (!normalizedQuery) return all;
-
-  return all.filter((item) => getSubmissionSearchText(item).includes(normalizedQuery));
+  return all.filter((item) => {
+    if (status === 'disqualified' && !isDisqualifiedSubmission(item)) return false;
+    if (status === 'active' && isDisqualifiedSubmission(item)) return false;
+    if (!normalizedQuery) return true;
+    return getSubmissionSearchText(item).includes(normalizedQuery);
+  });
 }
 
 /**

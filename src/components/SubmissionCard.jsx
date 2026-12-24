@@ -1,5 +1,6 @@
 import {
   ArrowUpRight,
+  Ban,
   Building2,
   CalendarDays,
   Eye,
@@ -12,7 +13,7 @@ import { YouTubeIcon } from './BrandIcons';
 import { YouTubeThumbnail } from './YouTubeThumbnail';
 import { formatDateId, isWithinLastDay } from '../utils/format';
 import { getInitials } from '../utils/members';
-import { calculateScoreSummary, formatAverageScore, getScoreTone } from '../utils/scoring';
+import { calculateFinalScore, formatAverageScore, getScoreTone } from '../utils/scoring';
 
 /**
  * Kartu karya peserta. Mendukung tampilan grid dan daftar (list).
@@ -39,7 +40,8 @@ export function SubmissionCard({
   const [primaryName, ...otherNames] = members;
   const isNew = isWithinLastDay(createdAt);
   const namesLabel = members.join(', ');
-  const summary = score ? calculateScoreSummary(score.scores) : null;
+  const finalScore = score ? calculateFinalScore(score.scores) : null;
+  const isDisqualified = submission.isDisqualified === true;
 
   return (
     <article
@@ -73,14 +75,14 @@ export function SubmissionCard({
           </span>
         </button>
 
-        {summary && (
+        {finalScore !== null && (
           <span
-            className={`card-score-chip is-${getScoreTone(summary.average)}`}
+            className={`card-score-chip is-${getScoreTone(finalScore)}`}
             role="img"
-            aria-label={`Rata-rata skor ${formatAverageScore(summary.average)} dari 100`}
+            aria-label={`Skor akhir ${formatAverageScore(finalScore)} dari 100`}
           >
             <Star size={11} strokeWidth={0} fill="currentColor" aria-hidden="true" />
-            <span>{formatAverageScore(summary.average)}</span>
+            <span>{formatAverageScore(finalScore)}</span>
           </span>
         )}
       </div>
@@ -124,6 +126,13 @@ export function SubmissionCard({
             </span>
             <span className="min-w-0 break-words">{institution}</span>
           </p>
+
+          {isDisqualified && (
+            <p className="card-dis-badge">
+              <Ban size={12} strokeWidth={2.6} aria-hidden="true" />
+              <span>Didiskualifikasi (DIS)</span>
+            </p>
+          )}
 
           {(githubUrl || deploymentUrl) && (
             <div className="card-links" aria-label="Tautan karya">

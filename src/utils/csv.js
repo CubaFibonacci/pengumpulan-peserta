@@ -52,7 +52,14 @@ export const SUBMISSION_CSV_HEADERS = [
   'Link Deployment / Demo Live',
   'Tanggal Unggah (ISO)',
   'Tanggal Unggah (WIB)',
+  'Status',
+  'Alasan Diskualifikasi',
 ];
+
+/** Label status peserta untuk rekap/ekspor: `Aktif` atau `DIDISKUALIFIKASI (DIS)`. */
+export function getSubmissionStatusLabel(item) {
+  return item?.isDisqualified === true ? 'DIDISKUALIFIKASI (DIS)' : 'Aktif';
+}
 
 /**
  * Mengubah daftar karya menjadi CSV lengkap dengan BOM UTF-8.
@@ -74,6 +81,8 @@ export function submissionsToCsv(submissions) {
     item.deploymentUrl ?? '',
     item.createdAt ?? '',
     formatDateTimeId(item.createdAt),
+    getSubmissionStatusLabel(item),
+    item.isDisqualified ? item.disqualifiedReason ?? '' : '',
   ]);
 
   return `\uFEFF${toCsv(SUBMISSION_CSV_HEADERS, rows)}`;

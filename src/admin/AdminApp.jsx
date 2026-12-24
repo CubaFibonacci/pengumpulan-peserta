@@ -9,16 +9,20 @@ import {
   Menu,
   Server,
   Settings,
+  Trophy,
   User,
   X,
 } from 'lucide-react';
 import { Toast } from '../components/Toast';
 import { padTwo } from '../utils/format';
 import {
-  calculateScoreSummary,
+  calculateFinalScore,
+  calculateSession1Score,
+  calculateWeightedScore,
   formatAverageScore,
   formatScoreNumber,
-  MAX_TOTAL_SCORE,
+  SESSION1_CRITERIA,
+  SESSION2_CRITERIA,
 } from '../utils/scoring';
 import { ApiError, isAuthError } from '../services/api';
 import { fetchCurrentAdmin, logoutAdmin } from '../services/authService';
@@ -30,6 +34,7 @@ import { AdminSettings } from './AdminSettings';
 import { AdminSubmissionModal } from './AdminSubmissionModal';
 import { AdminSubmissions } from './AdminSubmissions';
 import { GalleryVisibilityPanel } from './GalleryVisibilityPanel';
+import { LeaderboardPanel } from './LeaderboardPanel';
 import { computeAdminStats } from './adminAnalytics';
 import { computeScoringStats } from './scoringFilters';
 import { useAdminSubmissions } from './useAdminSubmissions';
@@ -40,11 +45,13 @@ import './admin-submissions.css';
 import './admin-modal.css';
 import './admin-settings.css';
 import './admin-scoring.css';
+import './admin-leaderboard.css';
 
 const NAV_ITEMS = [
   { key: 'ringkasan', label: 'Ringkasan', eyebrow: 'Dashboard', icon: LayoutDashboard },
   { key: 'karya', label: 'Karya Peserta', eyebrow: 'Manajemen', icon: LibraryBig },
   { key: 'penilaian', label: 'Penilaian', eyebrow: 'Juri', icon: ClipboardCheck },
+  { key: 'leaderboard', label: 'Leaderboard', eyebrow: 'Rekap Hasil', icon: Trophy },
   { key: 'pengaturan', label: 'Pengaturan', eyebrow: 'Sistem', icon: Settings },
 ];
 
@@ -56,6 +63,8 @@ function SidebarContent({
   page,
   workCount,
   unscoredCount,
+  rankedCount,
+  scoringComplete,
   user,
   onNavigate,
   onLogout,
@@ -99,12 +108,15 @@ function SidebarContent({
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive = page === item.key;
+          const isLeaderboard = item.key === 'leaderboard';
 
           return (
             <button
               key={item.key}
               type="button"
-              className={`adm-nav-btn ${isActive ? 'is-active' : ''}`}
+              className={`adm-nav-btn ${isActive ? 'is-active' : ''}${
+                isLeaderboard && scoringComplete ? ' is-highlight' : ''
+              }`}
               aria-current={isActive ? 'page' : undefined}
               onClick={() => onNavigate(item.key)}
             >
@@ -120,6 +132,18 @@ function SidebarContent({
               {item.key === 'penilaian' && (
                 <span className="adm-nav-count" title={`${unscoredCount} karya tampil belum dinilai`}>
                   {padTwo(unscoredCount)}
+                </span>
+              )}
+              {isLeaderboard && (
+                <span
+                  className={`adm-nav-count ${scoringComplete ? 'is-live' : ''}`}
+                  title={
+                    scoringComplete
+                      ? `${rankedCount} peserta berperingkat final · penilaian selesai`
+                      : `${rankedCount} peserta sudah punya skor final`
+                  }
+                >
+                  {padTwo(rankedCount)}
                 </span>
               )}
             </button>
@@ -189,6 +213,8 @@ function AdminDashboard({ user, notify, onLogout, onSessionInvalid }) {
     editSubmission,
     removeSubmission,
     clearParticipants,
+    disqualify,
+    reinstate,
     saveScore,
     changeGalleryPublished,
   } = useAdminSubmissions({ onAuthError: onSessionInvalid });
@@ -198,6 +224,8 @@ function AdminDashboard({ user, notify, onLogout, onSessionInvalid }) {
     () => computeScoringStats(submissions, scoresById),
     [submissions, scoresById],
   );
+  const isScoringComplete =
+    scoringStats.totalWorks > 0 && scoringStats.finalCount >= scoringStats.totalWorks;
   const currentPageMeta = NAV_ITEMS.find((item) => item.key === page) ?? NAV_ITEMS[0];
 
   // Kunci scroll & tutup drawer dengan Escape / saat layar melebar.
@@ -280,18 +308,34 @@ function AdminDashboard({ user, notify, onLogout, onSessionInvalid }) {
     async (payload) => {
       if (!scoreEditor) return null;
       const { submission, score } = scoreEditor;
-      const isEdit = Boolean(score);
+      const session = payload?.session === 1 ? 1 : 2;
+      const isUpdate = Boolean(score?.[session === 1 ? 'session1' : 'session2']);
 
       try {
-        const saved = await saveScore(submission.id, payload, { isUpdate: isEdit });
-        const summary = calculateScoreSummary(saved.scores);
+        const saved = await saveScore(submission.id, payload, { isUpdate });
+        const entry = session === 1 ? saved?.session1 : saved?.session2;
+        const summary = entry
+          ? calculateWeightedScore(
+              entry.scores,
+              session === 1 ? SESSION1_CRITERIA : SESSION2_CRITERIA,
+            )
+          : null;
+        const sessionScore =
+          session === 1
+            ? calculateSession1Score(entry?.scores)
+            : calculateFinalScore(entry?.scores);
+        const sessionLabel = session === 1 ? 'Sesi 1 (Kurasi)' : 'Sesi 2 (Final)';
+        const scoreLabel = session === 1 ? 'Skor Sesi 1' : 'Skor Akhir (Sesi 2)';
         const lead = submission.members[0];
 
         notify({
-          title: isEdit ? 'Penilaian diperbarui' : 'Penilaian berhasil disimpan',
-          message: summary
-            ? `${lead} mendapat total ${formatScoreNumber(summary.total)}/${MAX_TOTAL_SCORE} dengan rata-rata ${formatAverageScore(summary.average)}.`
-            : `Penilaian untuk ${lead} berhasil disimpan.`,
+          title: isUpdate
+            ? `Penilaian ${sessionLabel} diperbarui`
+            : `Penilaian ${sessionLabel} berhasil disimpan`,
+          message:
+            summary && sessionScore !== null
+              ? `${lead} mendapat total berbobot ${formatScoreNumber(summary.weighted)}/${summary.maxWeight} dan ${scoreLabel} ${formatAverageScore(sessionScore)}/100.`
+              : `Penilaian ${sessionLabel} untuk ${lead} berhasil disimpan.`,
         });
         return saved;
       } catch (error) {
@@ -381,6 +425,50 @@ function AdminDashboard({ user, notify, onLogout, onSessionInvalid }) {
     }
   }, [clearParticipants, notify]);
 
+  const handleDisqualify = useCallback(
+    async (submission, reason) => {
+      try {
+        await disqualify(submission.id, reason);
+        notify({
+          title: 'Peserta didiskualifikasi (DIS)',
+          message: `${submission.members[0]} ditandai DIDISKUALIFIKASI. Data karya & penilaian tetap tersimpan dan dapat dipulihkan kapan saja.`,
+        });
+        return true;
+      } catch (error) {
+        if (isAuthError(error)) throw error;
+        notify({
+          variant: 'error',
+          title: 'Gagal mendiskualifikasi peserta',
+          message: getErrorMessage(error, 'Coba beberapa saat lagi.'),
+        });
+        throw error;
+      }
+    },
+    [disqualify, notify],
+  );
+
+  const handleReinstate = useCallback(
+    async (submission) => {
+      try {
+        await reinstate(submission.id);
+        notify({
+          title: 'Diskualifikasi dibatalkan',
+          message: `${submission.members[0]} kembali berstatus aktif dan dihitung sebagai kandidat juara pada Leaderboard.`,
+        });
+        return true;
+      } catch (error) {
+        if (isAuthError(error)) throw error;
+        notify({
+          variant: 'error',
+          title: 'Gagal memulihkan peserta',
+          message: getErrorMessage(error, 'Coba beberapa saat lagi.'),
+        });
+        throw error;
+      }
+    },
+    [reinstate, notify],
+  );
+
   return (
     <div className="adm-shell">
       <a href="#adm-konten" className="skip-link">
@@ -393,6 +481,8 @@ function AdminDashboard({ user, notify, onLogout, onSessionInvalid }) {
             page={page}
             workCount={stats.totalWorks}
             unscoredCount={scoringStats.unscoredCount}
+            rankedCount={scoringStats.finalCount}
+            scoringComplete={isScoringComplete}
             user={user}
             onNavigate={navigate}
             onLogout={onLogout}
@@ -422,6 +512,8 @@ function AdminDashboard({ user, notify, onLogout, onSessionInvalid }) {
                   page={page}
                   workCount={stats.totalWorks}
                   unscoredCount={scoringStats.unscoredCount}
+                  rankedCount={scoringStats.finalCount}
+                  scoringComplete={isScoringComplete}
                   user={user}
                   onNavigate={navigate}
                   onLogout={onLogout}
@@ -480,12 +572,15 @@ function AdminDashboard({ user, notify, onLogout, onSessionInvalid }) {
           {page === 'karya' && (
             <AdminSubmissions
               submissions={submissions}
+              scoresById={scoresById}
               isLoading={isLoading}
               loadError={loadError}
               onRetry={refresh}
               onAdd={openAddEditor}
               onEdit={openEditEditor}
               onDelete={handleDeleteSubmission}
+              onDisqualify={handleDisqualify}
+              onReinstate={handleReinstate}
               onNotify={notify}
             />
           )}
@@ -499,6 +594,10 @@ function AdminDashboard({ user, notify, onLogout, onSessionInvalid }) {
               onRetry={refresh}
               onScore={openScoring}
             />
+          )}
+
+          {page === 'leaderboard' && (
+            <LeaderboardPanel onAuthError={onSessionInvalid} notify={notify} />
           )}
 
           {page === 'pengaturan' && (
@@ -526,10 +625,15 @@ function AdminDashboard({ user, notify, onLogout, onSessionInvalid }) {
       {scoreEditor && (
         <AdminScoringModal
           key={scoreEditor.submission.id}
-          submission={scoreEditor.submission}
+          submission={
+            submissions.find((item) => item.id === scoreEditor.submission.id) ??
+            scoreEditor.submission
+          }
           score={scoreEditor.score}
           onClose={closeScoring}
           onSave={handleSaveScore}
+          onDisqualify={handleDisqualify}
+          onReinstate={handleReinstate}
         />
       )}
     </div>

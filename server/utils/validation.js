@@ -8,6 +8,19 @@ export const SCORE_MIN = 0;
 export const SCORE_MAX = 100;
 export const SCORE_NOTE_MAX_LENGTH = 500;
 export const SCORE_CRITERIA_KEYS = ['liveDemo', 'technical', 'functionality', 'presentation', 'uiux'];
+export const SESSION1_CRITERIA_KEYS = ['liveDemo', 'functionality', 'uiux'];
+export const SESSION2_CRITERIA_KEYS = ['liveDemo', 'technical', 'functionality', 'presentation', 'uiux'];
+
+/** Teks konfirmasi yang wajib dikirim untuk menghapus seluruh karya peserta. */
+export const CLEAR_PARTICIPANTS_CONFIRMATION = 'HAPUS SEMUA KARYA';
+
+/**
+ * Aturan alasan diskualifikasi (DIS). Wajib diisi, minimal 10 karakter agar
+ * keputusan juri/admin memiliki jejak audit yang bermakna, dan maks. 500 karakter
+ * (selaras dengan panjang catatan penilaian).
+ */
+export const DISQUALIFICATION_REASON_MIN_LENGTH = 10;
+export const DISQUALIFICATION_REASON_MAX_LENGTH = 500;
 
 /** Pola identifier login: username atau email yang wajar, tanpa spasi/kutip/tanda berbahaya. */
 export const IDENTIFIER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._@+-]{2,253}$/;
@@ -185,40 +198,35 @@ export function validateSubmissionPayload(body) {
   };
 }
 
-/**
- * Validasi ketat payload penilaian 5 kriteria di backend:
- * - kelima kriteria wajib ada, bertipe angka, bilangan bulat 0–100
- * - catatan opsional, berupa teks, maksimal 500 karakter, dan dibersihkan dari HTML
- *
- * @param {unknown} body
- * @returns {{ valid: boolean, errors: Record<string, string>, payload: { scores: Record<string, number>, note: string } | null }}
- */
-export function validateScorePayload(body) {
-  const data = asPlainObject(body);
-  const rawScores =
-    data.scores && typeof data.scores === 'object' && !Array.isArray(data.scores) ? data.scores : null;
-
-  const errors = {};
-  const scores = {};
-
-  for (const key of SCORE_CRITERIA_KEYS) {
-    const value = rawScores ? rawScores[key] : undefined;
-
-    if (value === undefined || value === null || value === '') {
-      errors[key] = 'Nilai wajib diisi.';
-    } else if (typeof value !== 'number' || !Number.isFinite(value)) {
-      errors[key] = 'Nilai harus berupa angka 0–100.';
-    } else if (value < SCORE_MIN || value > SCORE_MAX) {
-      errors[key] = 'Nilai harus di antara 0 dan 100.';
-    } else if (!Number.isInteger(value)) {
-      errors[key] = 'Gunakan bilangan bulat 0–100.';
-    } else {
-      scores[key] = value;
-    }
+function getCriterionError(value) {
+  if (value === undefined || value === null || value === '') {
+    return 'Nilai wajib diisi.';
   }
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return 'Nilai harus berupa angka 0–100.';
+  }
+  if (value < SCORE_MIN || value > SCORE_MAX) {
+    return 'Nilai harus di antara 0 dan 100.';
+  }
+  if (!Number.isInteger(value)) {
+    return 'Gunakan bilangan bulat 0–100.';
+  }
+  return '';
+}
 
+function extractScores(rawScores, keys, errors) {
+  const scores = {};
+  for (const key of keys) {
+    const value = rawScores ? rawScores[key] : undefined;
+    const error = getCriterionError(value);
+    if (error) errors[key] = error;
+    else scores[key] = value;
+  }
+  return scores;
+}
+
+function extractNote(rawNote, errors) {
   let note = '';
-  const rawNote = data.note;
   if (rawNote !== undefined && rawNote !== null) {
     if (typeof rawNote !== 'string') {
       errors.note = 'Catatan harus berupa teks.';
@@ -231,7 +239,27 @@ export function validateScorePayload(body) {
       }
     }
   }
+  return note;
+}
 
+function asScoresObject(rawScores) {
+  return rawScores && typeof rawScores === 'object' && !Array.isArray(rawScores)
+    ? rawScores
+    : null;
+}
+
+/**
+ * Validasi ketat payload penilaian 5 kriteria (format lama, tanpa `session`).
+ * Seluruh kriteria wajib bilangan bulat 0–100; catatan opsional maks. 500 karakter.
+ *
+ * @param {unknown} body
+ * @returns {{ valid: boolean, errors: Record<string, string>, payload: { scores: Record<string, number>, note: string } | null }}
+ */
+export function validateScorePayload(body) {
+  const data = asPlainObject(body);
+  const errors = {};
+  const scores = extractScores(asScoresObject(data.scores), SCORE_CRITERIA_KEYS, errors);
+  const note = extractNote(data.note, errors);
   const valid = Object.keys(errors).length === 0;
 
   return {
@@ -250,4 +278,79 @@ export function validateScorePayload(body) {
         }
       : null,
   };
+}
+
+/**
+ * Validasi payload penilaian 2 sesi:
+ * - `session` wajib bernilai 1 (3 kriteria kurasi) atau 2 (5 kriteria final)
+ * - kriteria sesuai sesi wajib bilangan bulat 0–100
+ * - catatan opsional, maks. 500 karakter, dibersihkan dari HTML
+ *
+ * @param {unknown} body
+ * @returns {{ valid: boolean, errors: Record<string, string>, payload: { session: 1 | 2, scores: Record<string, number>, note: string } | null }}
+ */
+export function validateSessionScorePayload(body) {
+  const data = asPlainObject(body);
+  const errors = {};
+
+  let keys = null;
+  if (data.session === 1) keys = SESSION1_CRITERIA_KEYS;
+  else if (data.session === 2) keys = SESSION2_CRITERIA_KEYS;
+  else errors.session = 'Sesi penilaian harus 1 atau 2.';
+
+  const scores = keys ? extractScores(asScoresObject(data.scores), keys, errors) : {};
+  const note = extractNote(data.note, errors);
+  const valid = Object.keys(errors).length === 0;
+
+  if (!valid) return { valid: false, errors, payload: null };
+
+  const orderedScores = {};
+  for (const key of keys) orderedScores[key] = scores[key];
+
+  return {
+    valid: true,
+    errors: {},
+    payload: { session: data.session, scores: orderedScores, note },
+  };
+}
+
+/**
+ * Validasi payload diskualifikasi peserta (DIS).
+ * `reason` menerima alias `disqualifiedReason`/`disqualified_reason`. Alasan wajib
+ * berupa teks, dibersihkan dari HTML/karakter kontrol, serta minimal
+ * `DISQUALIFICATION_REASON_MIN_LENGTH` dan maksimal `DISQUALIFICATION_REASON_MAX_LENGTH` karakter.
+ *
+ * @param {unknown} body
+ * @returns {{ valid: boolean, errors: Record<string, string>, reason: string | null }}
+ */
+export function validateDisqualifyPayload(body) {
+  const data = asPlainObject(body);
+  const errors = {};
+
+  const provided =
+    data.reason !== undefined
+      ? data.reason
+      : data.disqualifiedReason !== undefined
+        ? data.disqualifiedReason
+        : data.disqualified_reason;
+
+  if (provided === undefined || provided === null || provided === '') {
+    errors.reason = 'Alasan diskualifikasi wajib diisi.';
+  } else if (typeof provided !== 'string') {
+    errors.reason = 'Alasan diskualifikasi harus berupa teks.';
+  } else {
+    const reason = sanitizePlainText(provided, {
+      multiline: true,
+      maxLength: DISQUALIFICATION_REASON_MAX_LENGTH + 500,
+    });
+    if (reason.length < DISQUALIFICATION_REASON_MIN_LENGTH) {
+      errors.reason = `Alasan diskualifikasi minimal ${DISQUALIFICATION_REASON_MIN_LENGTH} karakter.`;
+    } else if (reason.length > DISQUALIFICATION_REASON_MAX_LENGTH) {
+      errors.reason = `Alasan diskualifikasi maksimal ${DISQUALIFICATION_REASON_MAX_LENGTH} karakter.`;
+    } else {
+      return { valid: true, errors: {}, reason };
+    }
+  }
+
+  return { valid: false, errors, reason: null };
 }

@@ -1,23 +1,31 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from './api';
 import {
+  CLEAR_PARTICIPANTS_CONFIRMATION,
+  DisqualificationValidationError,
   ScoreValidationError,
   SubmissionValidationError,
   addAdminSubmission,
   clearUserSubmissions,
   createSubmission,
   deleteSubmission,
+  disqualifySubmission,
+  fetchAdminLeaderboard,
   fetchGallerySettings,
+  fetchLeaderboardSettings,
   fetchPublicGallery,
+  fetchPublicLeaderboard,
   fetchPublicScore,
   fetchServerStatus,
   listAdminScoreRecords,
   listAdminSubmissions,
   listScoreRecords,
   listSubmissions,
+  reinstateSubmission,
   saveScoreRecord,
   sortByNewest,
   updateGalleryPublished,
+  updateLeaderboardPublished,
   updateSubmission,
 } from './submissionService';
 
@@ -37,13 +45,19 @@ const PARTICIPANT_PAYLOAD = {
 };
 
 const SCORE_PAYLOAD = {
+  session: 2,
   scores: { liveDemo: 90, technical: 86, functionality: 88, presentation: 85, uiux: 87 },
   note: 'Penampilan kuat.',
 };
 
 const SAVED_SCORE = {
   submissionId: 'sub-1',
-  ...SCORE_PAYLOAD,
+  session1: null,
+  session2: {
+    scores: SCORE_PAYLOAD.scores,
+    note: SCORE_PAYLOAD.note,
+    updatedAt: '2026-12-20T10:00:00.000Z',
+  },
   updatedAt: '2026-12-20T10:00:00.000Z',
 };
 
@@ -189,6 +203,14 @@ describe('submissionService — API client', () => {
       url: '/api/penilaian/sub-1',
       init: { method: 'PUT', credentials: 'include' },
     });
+
+    const session1Payload = {
+      session: 1,
+      scores: { liveDemo: 80, functionality: 75, uiux: 90 },
+      note: 'Kurasi.',
+    };
+    await saveScoreRecord('sub-1', session1Payload);
+    expect(JSON.parse(lastCall().init.body)).toEqual(session1Payload);
   });
 
   it('saveScoreRecord memetakan 422 menjadi ScoreValidationError dan meng-encode ID', async () => {
@@ -249,6 +271,8 @@ describe('submissionService — API client', () => {
       url: '/api/admin/participants',
       init: { method: 'DELETE' },
     });
+    expect(CLEAR_PARTICIPANTS_CONFIRMATION).toBe('HAPUS SEMUA KARYA');
+    expect(JSON.parse(lastCall().init.body)).toEqual({ confirm: 'HAPUS SEMUA KARYA' });
 
     fetchMock.mockResolvedValueOnce(jsonResponse({ data: { galleryPublished: true } }));
     await expect(fetchGallerySettings()).resolves.toEqual({ galleryPublished: true });
@@ -301,6 +325,43 @@ describe('submissionService — API client', () => {
     expect(editError.fieldErrors).toEqual({ members: 'Nama wajib diisi.' });
   });
 
+  it('disqualifySubmission & reinstateSubmission memakai PATCH sesuai endpoint admin', async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        data: { id: 'sub-1', isDisqualified: true, disqualifiedReason: 'Pelanggaran aturan.' },
+      }),
+    );
+    const disqualified = await disqualifySubmission('sub-1', 'Pelanggaran aturan.');
+    expect(disqualified).toMatchObject({ id: 'sub-1', isDisqualified: true });
+    expect(lastCall()).toMatchObject({
+      url: '/api/admin/submissions/sub-1/disqualify',
+      init: { method: 'PATCH', credentials: 'include' },
+    });
+    expect(JSON.parse(lastCall().init.body)).toEqual({ reason: 'Pelanggaran aturan.' });
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ data: { id: 'sub-1', isDisqualified: false } }));
+    await expect(reinstateSubmission('sub-1')).resolves.toMatchObject({ isDisqualified: false });
+    expect(lastCall()).toMatchObject({
+      url: '/api/admin/submissions/sub-1/reinstate',
+      init: { method: 'PATCH', credentials: 'include' },
+    });
+  });
+
+  it('disqualifySubmission memetakan 422 menjadi DisqualificationValidationError', async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(
+        {
+          error: 'Alasan diskualifikasi belum valid.',
+          fieldErrors: { reason: 'Alasan diskualifikasi minimal 10 karakter.' },
+        },
+        422,
+      ),
+    );
+    const error = await disqualifySubmission('sub-1', 'singkat').catch((caught) => caught);
+    expect(error).toBeInstanceOf(DisqualificationValidationError);
+    expect(error.fieldErrors).toEqual({ reason: 'Alasan diskualifikasi minimal 10 karakter.' });
+  });
+
   it('sortByNewest mengurutkan tanpa mengubah array asli', () => {
     const input = [
       { id: 'lama', createdAt: '2026-12-18T00:00:00.000Z' },
@@ -309,5 +370,54 @@ describe('submissionService — API client', () => {
     const sorted = sortByNewest(input);
     expect(sorted.map((item) => item.id)).toEqual(['baru', 'lama']);
     expect(input.map((item) => item.id)).toEqual(['lama', 'baru']);
+  });
+
+  it('fungsi leaderboard memanggil endpoint yang sesuai dengan cookie sesi', async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        data: { mode: 'final', entries: [{ submissionId: 'sub-1' }], summary: { total: 1 } },
+        leaderboardPublished: true,
+      }),
+    );
+    const leaderboard = await fetchAdminLeaderboard({ mode: 'final' });
+    expect(leaderboard.leaderboardPublished).toBe(true);
+    expect(leaderboard.leaderboard).toMatchObject({ mode: 'final' });
+    expect(lastCall()).toMatchObject({
+      url: '/api/admin/leaderboard?mode=final',
+      init: { method: 'GET', credentials: 'include' },
+    });
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ data: { mode: 'session1', entries: [] } }));
+    await fetchAdminLeaderboard({ mode: 'session1' });
+    expect(lastCall().url).toBe('/api/admin/leaderboard?mode=session1');
+
+    // Mode tidak dikenal dipetakan ke peringkat final.
+    fetchMock.mockResolvedValueOnce(jsonResponse({ data: { mode: 'final', entries: [] } }));
+    await fetchAdminLeaderboard({ mode: 'aneh' });
+    expect(lastCall().url).toBe('/api/admin/leaderboard?mode=final');
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ data: { leaderboardPublished: true } }));
+    await expect(fetchLeaderboardSettings()).resolves.toEqual({ leaderboardPublished: true });
+    expect(lastCall()).toMatchObject({
+      url: '/api/admin/settings/leaderboard',
+      init: { method: 'GET' },
+    });
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ data: { leaderboardPublished: false } }));
+    await expect(updateLeaderboardPublished(false)).resolves.toEqual({ leaderboardPublished: false });
+    expect(lastCall()).toMatchObject({
+      url: '/api/admin/settings/leaderboard',
+      init: { method: 'PATCH' },
+    });
+    expect(JSON.parse(lastCall().init.body)).toEqual({ enabled: false });
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ data: [{ submissionId: 'sub-1', rank: 1 }], leaderboardPublished: true }),
+    );
+    await expect(fetchPublicLeaderboard()).resolves.toEqual({
+      entries: [{ submissionId: 'sub-1', rank: 1 }],
+      leaderboardPublished: true,
+    });
+    expect(lastCall()).toMatchObject({ url: '/api/leaderboard', init: { method: 'GET' } });
   });
 });
