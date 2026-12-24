@@ -8,6 +8,7 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
+  ClipboardCheck,
   Clock,
   Hourglass,
   GitBranch,
@@ -17,12 +18,18 @@ import {
   X,
 } from 'lucide-react';
 import { useModalTransition } from '../hooks/useModalTransition';
+import { fetchPublicScore } from '../services/submissionService';
 import { formatDateId, formatDateTimeId } from '../utils/format';
 import {
   calculateFinalScore,
+  calculateSession1Score,
   calculateWeightedScore,
   formatAverageScore,
+  getPublicFinalScores,
+  getPublicScoreStatus,
+  getScoreStatusLabel,
   getScoreTone,
+  SESSION1_CRITERIA,
   SESSION2_CRITERIA,
   SCORE_MAX,
   SCORE_MIN,
@@ -104,10 +111,64 @@ export function ParticipantDetailModal({
   const namesLabel = members.join(', ');
   const isDisqualified = submission.isDisqualified === true;
 
-  const finalScore = score ? calculateFinalScore(score.scores) : null;
-  const weightedSummary = score ? calculateWeightedScore(score.scores, SESSION2_CRITERIA) : null;
-  const hasScore = finalScore !== null && weightedSummary !== null;
-  const note = typeof score?.note === 'string' ? score.note.trim() : '';
+  // Muat detail penilaian publik karya ini dari server agar status tiga kondisi
+  // (Belum Dinilai / Sesi 1 Selesai / Final Selesai) selalu benar — termasuk saat
+  // baru Sesi 1 (Kurasi) yang terisi dan skor final Sesi 2 belum ada.
+  const [detail, setDetail] = useState(null);
+  const [isScoreLoading, setIsScoreLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    const controller = new AbortController();
+
+    fetchPublicScore(submission.id)
+      .then((data) => {
+        if (!cancelled) setDetail(data ?? null);
+      })
+      .catch((error) => {
+        if (cancelled || error?.name === 'AbortError') return;
+        console.error('[PADECO] Gagal memuat detail penilaian karya:', error);
+      })
+      .finally(() => {
+        if (!cancelled) setIsScoreLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [submission.id]);
+
+  // Utamakan detail dari server (memuat status + Sesi 1), fallback ke skor dari daftar galeri.
+  const scoreRecord = detail ?? score ?? null;
+  const scoreStatus = getPublicScoreStatus(scoreRecord);
+  const isStatusUnknown = isScoreLoading && !scoreRecord;
+
+  const finalScores = getPublicFinalScores(scoreRecord);
+  const finalScore = finalScores ? calculateFinalScore(finalScores) : null;
+  const weightedSummary = finalScores
+    ? calculateWeightedScore(finalScores, SESSION2_CRITERIA)
+    : null;
+  const isFinal = scoreStatus === 'final' && finalScore !== null && weightedSummary !== null;
+
+  const session1 = scoreRecord?.session1 ?? null;
+  const session1Score = session1 ? calculateSession1Score(session1.scores) : null;
+  const isSession1Done = !isFinal && session1Score !== null;
+
+  const displayStatus = isFinal ? 'final' : isSession1Done ? 'session1' : 'unscored';
+  const statusLabel = getScoreStatusLabel(displayStatus);
+  const statusTone =
+    displayStatus === 'final'
+      ? 'is-scored'
+      : displayStatus === 'session1'
+        ? 'is-session1'
+        : 'is-unscored';
+  const StatusIcon =
+    displayStatus === 'final' ? CheckCircle2 : displayStatus === 'session1' ? ClipboardCheck : Clock;
+
+  const finalUpdatedAt = scoreRecord?.session2?.updatedAt ?? scoreRecord?.updatedAt ?? null;
+  const finalNoteSource = scoreRecord?.session2?.note ?? scoreRecord?.note;
+  const note = isFinal && typeof finalNoteSource === 'string' ? finalNoteSource.trim() : '';
 
   // Kunci scroll halaman, kunci fokus di dalam dialog, dan pulihkan fokus saat ditutup.
   useEffect(() => {
@@ -226,13 +287,13 @@ export function ParticipantDetailModal({
                 <span>DIS</span>
               </span>
             )}
-            <span className={`pdm-status ${hasScore ? 'is-scored' : 'is-unscored'}`}>
-              {hasScore ? (
-                <CheckCircle2 size={13} strokeWidth={2.6} aria-hidden="true" />
-              ) : (
-                <Clock size={13} strokeWidth={2.6} aria-hidden="true" />
-              )}
-              <span>{hasScore ? 'Sudah Dinilai' : 'Belum Dinilai'}</span>
+            <span
+              className={`pdm-status ${isStatusUnknown ? 'is-loading' : statusTone}`}
+              role="status"
+              aria-live="polite"
+            >
+              <StatusIcon size={13} strokeWidth={2.6} aria-hidden="true" />
+              <span>{isStatusUnknown ? 'Memeriksa status...' : statusLabel}</span>
             </span>
             <button
               ref={closeButtonRef}
@@ -351,7 +412,7 @@ export function ParticipantDetailModal({
             </div>
           </section>
 
-          {hasScore ? (
+          {isFinal ? (
             <section className="pdm-result" aria-labelledby="pdm-result-title">
               <div className="pdm-section-head">
                 <div>
@@ -362,10 +423,10 @@ export function ParticipantDetailModal({
                     Skor akhir lima kriteria berbobot penilaian final PADECO 2026.
                   </p>
                 </div>
-                {score.updatedAt && (
+                {finalUpdatedAt && (
                   <p className="pdm-updated">
                     <CalendarClock size={13} strokeWidth={2.2} aria-hidden="true" />
-                    <span>Dinilai {formatDateTimeId(score.updatedAt)}</span>
+                    <span>Dinilai {formatDateTimeId(finalUpdatedAt)}</span>
                   </p>
                 )}
               </div>
@@ -389,7 +450,7 @@ export function ParticipantDetailModal({
               {/* Lima kriteria berbobot */}
               <ul className="pdm-criteria" aria-label="Rincian skor per kriteria">
                 {SESSION2_CRITERIA.map((criterion, index) => {
-                  const value = clampPercent(score.scores[criterion.key]);
+                  const value = clampPercent(finalScores[criterion.key]);
                   const tone = getScoreTone(value);
 
                   return (
@@ -439,6 +500,88 @@ export function ParticipantDetailModal({
                 </div>
               ) : null}
             </section>
+          ) : isSession1Done ? (
+            <section className="pdm-session1" aria-labelledby="pdm-session1-title">
+              <div className="pdm-section-head">
+                <div>
+                  <h3 id="pdm-session1-title" className="pdm-section-title">
+                    Penilaian Sesi 1 (Kurasi) Selesai
+                  </h3>
+                  <p className="pdm-section-sub">
+                    Skor kurasi tiga kriteria berbobot. Karya menunggu penilaian final Sesi 2.
+                  </p>
+                </div>
+                {session1?.updatedAt && (
+                  <p className="pdm-updated">
+                    <CalendarClock size={13} strokeWidth={2.2} aria-hidden="true" />
+                    <span>Dinilai {formatDateTimeId(session1.updatedAt)}</span>
+                  </p>
+                )}
+              </div>
+
+              {/* Skor Sesi 1 */}
+              <div className="pdm-summary pdm-summary-session1">
+                <div className="pdm-summary-main">
+                  <div className="pdm-summary-block">
+                    <p className="pdm-summary-label">Skor Sesi 1</p>
+                    <p className="pdm-summary-value">
+                      <strong>{formatAverageScore(session1Score)}</strong>
+                      <span>/ 100</span>
+                    </p>
+                  </div>
+                </div>
+                <div className="pdm-summary-bar" aria-hidden="true">
+                  <span style={{ width: `${clampPercent(session1Score)}%` }} />
+                </div>
+              </div>
+
+              {/* Tiga kriteria Sesi 1 */}
+              <ul className="pdm-criteria" aria-label="Rincian skor Sesi 1 per kriteria">
+                {SESSION1_CRITERIA.map((criterion, index) => {
+                  const value = clampPercent(session1.scores[criterion.key]);
+                  const tone = getScoreTone(value);
+
+                  return (
+                    <li key={criterion.key} className="pdm-criterion">
+                      <div className="pdm-criterion-head">
+                        <p className="pdm-criterion-label">
+                          <span className="pdm-criterion-num" aria-hidden="true">
+                            {index + 1}
+                          </span>
+                          <span className="pdm-criterion-name">
+                            <span>{criterion.label}</span>
+                            <span className="pdm-criterion-weight">Bobot {criterion.weight}%</span>
+                          </span>
+                        </p>
+                        <p className={`pdm-criterion-score is-${tone}`}>
+                          <strong>{value}</strong>
+                          <span>/100</span>
+                        </p>
+                      </div>
+                      <div
+                        className="pdm-criterion-bar"
+                        role="progressbar"
+                        aria-label={criterion.label}
+                        aria-valuemin={SCORE_MIN}
+                        aria-valuemax={SCORE_MAX}
+                        aria-valuenow={value}
+                        aria-valuetext={`${value} dari 100`}
+                      >
+                        <span className={`is-${tone}`} style={{ width: `${value}%` }} />
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+
+              <div className="pdm-session1-note">
+                <Clock size={15} strokeWidth={2.2} aria-hidden="true" />
+                <p>
+                  Penilaian final Sesi 2 (lima kriteria berbobot penuh) beserta catatan juri akan
+                  tampil di sini setelah juri menyelesaikannya.
+                </p>
+              </div>
+            </section>
           ) : (
             <section className="pdm-unscored" aria-labelledby="pdm-unscored-title">
               <span className="pdm-unscored-icon" aria-hidden="true">
@@ -449,9 +592,9 @@ export function ParticipantDetailModal({
                   Belum Dinilai
                 </h3>
                 <p className="pdm-unscored-text">
-                  Karya ini sudah masuk galeri dan belum mendapat penilaian final dari dewan juri.
-                  Skor akhir lima kriteria berbobot serta catatan juri akan tampil di sini setelah
-                  penilaian dilakukan.
+                  Karya ini sudah masuk galeri dan belum mendapat penilaian dari dewan juri, baik
+                  Sesi 1 (Kurasi) maupun final Sesi 2. Skor berbobot serta catatan juri akan tampil
+                  di sini setelah penilaian dilakukan.
                 </p>
               </div>
             </section>

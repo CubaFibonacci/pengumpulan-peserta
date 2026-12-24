@@ -3,6 +3,7 @@ import { Footer } from './components/Footer';
 import { GallerySection } from './components/GallerySection';
 import { Header } from './components/Header';
 import { Hero } from './components/Hero';
+import { LeaderboardSection } from './components/LeaderboardSection';
 import { Marquee } from './components/Marquee';
 import { ParticipantDetailModal } from './components/ParticipantDetailModal';
 import { SubmissionSection } from './components/SubmissionSection';
@@ -33,6 +34,7 @@ export default function App() {
     deadline,
     deadlineLabel,
     galleryPublished,
+    leaderboardPublished,
     isLoading: isStatusLoading,
   } = useSubmissionStatus();
   const [toast, setToast] = useState(null);
@@ -154,6 +156,11 @@ export default function App() {
           onOpenParticipant={openParticipant}
           initialHighlightId={galleryFocus.highlightId}
           galleryPublished={galleryPublished}
+        />
+        <LeaderboardSection
+          published={leaderboardPublished}
+          submissions={submissions}
+          onOpenParticipant={openParticipant}
         />
       </main>
 

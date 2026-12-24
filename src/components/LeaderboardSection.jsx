@@ -1,0 +1,278 @@
+import {
+  Building2,
+  CheckCircle2,
+  Clock,
+  Crown,
+  Inbox,
+  Medal,
+  RefreshCw,
+  Trophy,
+} from 'lucide-react';
+import { usePublicLeaderboard } from '../hooks/usePublicLeaderboard';
+import { formatAverageScore, getScoreStatusLabel } from '../utils/scoring';
+
+function rankTone(rank) {
+  if (rank === 1) return 'is-gold';
+  if (rank === 2) return 'is-silver';
+  if (rank === 3) return 'is-bronze';
+  return 'is-plain';
+}
+
+function medalLabel(rank) {
+  if (rank === 1) return 'Juara 1';
+  if (rank === 2) return 'Juara 2';
+  if (rank === 3) return 'Juara 3';
+  return `Peringkat ${rank}`;
+}
+
+function RankBadge({ rank }) {
+  if (typeof rank !== 'number' || rank < 1) {
+    return (
+      <span className="lb-rank is-none" title="Belum masuk peringkat">
+        &mdash;
+      </span>
+    );
+  }
+  return (
+    <span className={`lb-rank ${rankTone(rank)}`} title={`Peringkat #${rank}`}>
+      #{rank}
+    </span>
+  );
+}
+
+function StatusBadge({ status }) {
+  const isFinal = status === 'final';
+  const Icon = isFinal ? CheckCircle2 : Clock;
+  return (
+    <span className={`lb-status ${isFinal ? 'is-final' : 'is-unscored'}`}>
+      <Icon size={12} strokeWidth={2.6} aria-hidden="true" />
+      <span>{getScoreStatusLabel(isFinal ? 'final' : 'unscored')}</span>
+    </span>
+  );
+}
+
+function scoreText(score) {
+  return typeof score === 'number' && Number.isFinite(score) ? formatAverageScore(score) : '—';
+}
+
+function PodiumCard({ entry, onOpen }) {
+  const lead = entry.leadName || entry.members?.[0] || 'Tanpa nama';
+  const membersLabel = Array.isArray(entry.members) ? entry.members.join(', ') : lead;
+  const rank = entry.rank;
+
+  return (
+    <li className={`lb-podium-card ${rankTone(rank)}`}>
+      <div className="lb-podium-head">
+        <span className="lb-podium-rank">
+          <Medal size={14} strokeWidth={2.3} aria-hidden="true" />#{rank}
+        </span>
+        <span className="lb-podium-medal">{medalLabel(rank)}</span>
+      </div>
+
+      {onOpen ? (
+        <button
+          type="button"
+          className="lb-podium-name lb-name-btn"
+          onClick={() => onOpen(entry)}
+          title={membersLabel}
+        >
+          {lead}
+        </button>
+      ) : (
+        <p className="lb-podium-name" title={membersLabel}>
+          {lead}
+        </p>
+      )}
+
+      <p className="lb-podium-inst" title={entry.institution || '—'}>
+        <Building2 size={12} strokeWidth={2.2} aria-hidden="true" />
+        <span>{entry.institution || '—'}</span>
+      </p>
+
+      <div className="lb-podium-score">
+        <p className="lb-podium-score-label">Skor Final (Sesi 2)</p>
+        <p className="lb-podium-score-value">
+          <strong>{scoreText(entry.finalScore)}</strong>
+          <span>/ 100</span>
+        </p>
+      </div>
+
+      <div className="lb-podium-badge">
+        <StatusBadge status={entry.status} />
+      </div>
+    </li>
+  );
+}
+
+function LeaderboardRow({ entry, onOpen }) {
+  const lead = entry.leadName || entry.members?.[0] || 'Tanpa nama';
+  const membersLabel = Array.isArray(entry.members) ? entry.members.join(', ') : lead;
+
+  return (
+    <li className="lb-row">
+      <RankBadge rank={entry.rank} />
+
+      <div className="lb-row-main">
+        {onOpen ? (
+          <button
+            type="button"
+            className="lb-row-name lb-name-btn"
+            onClick={() => onOpen(entry)}
+            title={membersLabel}
+          >
+            {lead}
+          </button>
+        ) : (
+          <p className="lb-row-name" title={membersLabel}>
+            {lead}
+          </p>
+        )}
+        <p className="lb-row-inst" title={entry.institution || '—'}>
+          <Building2 size={12} strokeWidth={2.2} aria-hidden="true" />
+          <span>{entry.institution || '—'}</span>
+        </p>
+      </div>
+
+      <div className="lb-row-meta">
+        <span className="lb-row-score">
+          <strong>{scoreText(entry.finalScore)}</strong>
+          <span>/ 100</span>
+        </span>
+        <StatusBadge status={entry.status} />
+      </div>
+    </li>
+  );
+}
+
+/**
+ * Leaderboard publik PADECO 2026.
+ *
+ * - Hanya di-render saat `published` bernilai `true` (admin mempublikasikan lewat
+ *   dashboard). Sebelum itu komponen ini mengembalikan `null` sehingga tidak ada
+ *   peringkat/nama peserta yang bocor ke publik.
+ * - Menampilkan **Top 5** sebagai kartu podium serta daftar seluruh peserta lainnya.
+ *   Peserta berstatus **DIS** dikecualikan sepenuhnya oleh server (`GET /api/leaderboard`).
+ * - Nama peserta dapat diklik untuk membuka modal detail karya bila tersedia di galeri.
+ *
+ * @param {{
+ *   published?: boolean,
+ *   submissions?: Array<object>,
+ *   onOpenParticipant?: (submission: object) => void,
+ *   onRetry?: () => void,
+ * }} props
+ */
+export function LeaderboardSection({
+  published = false,
+  submissions = [],
+  onOpenParticipant,
+  onRetry,
+}) {
+  const { entries, isLoading, loadError } = usePublicLeaderboard({ enabled: published });
+
+  if (!published) return null;
+
+  const list = Array.isArray(submissions) ? submissions : [];
+  const canLink = typeof onOpenParticipant === 'function' && list.length > 0;
+  const openEntry = canLink
+    ? (entry) => {
+        const target = list.find((item) => item.id === entry.submissionId);
+        if (target) onOpenParticipant(target);
+      }
+    : null;
+
+  const ranked = entries.filter((entry) => typeof entry.rank === 'number' && entry.rank >= 1);
+  const topEntries = ranked.slice(0, 5);
+  const topIds = new Set(topEntries.map((entry) => entry.submissionId));
+  const restEntries = entries.filter((entry) => !topIds.has(entry.submissionId));
+
+  return (
+    <section id="leaderboard" className="leaderboard-section" aria-labelledby="leaderboard-title">
+      <div className="container-wide relative">
+        <div className="lb-head" data-reveal>
+          <div className="max-w-[720px]">
+            <p className="eyebrow">
+              <Trophy size={13} strokeWidth={2.4} aria-hidden="true" />
+              Leaderboard PADECO 2026
+            </p>
+            <h2 id="leaderboard-title" className="section-title">
+              Peringkat &amp; rekap hasil peserta.
+            </h2>
+            <p className="section-lead mt-4 max-w-[560px]">
+              Peringkat berdasarkan skor final Sesi 2 tertinggi dengan tie-breaker deterministik
+              (skor Demonstrasi Live &amp; Eksekusi Agen AI, lalu waktu unggah paling awal). Peserta
+              berstatus <strong>DIS</strong> dikecualikan dari peringkat.
+            </p>
+          </div>
+
+          <div className="lb-head-badge">
+            <span className="lb-head-badge-icon" aria-hidden="true">
+              <Crown size={19} strokeWidth={2.2} />
+            </span>
+            <div>
+              <p className="lb-head-badge-label">Total peserta</p>
+              <p className="lb-head-badge-value">{entries.length} karya</p>
+            </div>
+          </div>
+        </div>
+
+        {isLoading ? (
+          <div className="lb-state" role="status" aria-live="polite">
+            <span className="lb-spinner" aria-hidden="true" />
+            <p>Memuat leaderboard...</p>
+          </div>
+        ) : loadError ? (
+          <div className="lb-state is-error" role="alert">
+            <span className="lb-state-icon" aria-hidden="true">
+              <RefreshCw size={24} strokeWidth={2} />
+            </span>
+            <h3>Gagal memuat leaderboard</h3>
+            <p>{loadError}</p>
+            {typeof onRetry === 'function' && (
+              <button type="button" className="btn btn-primary btn-compact" onClick={onRetry}>
+                <RefreshCw size={14} strokeWidth={2.4} aria-hidden="true" />
+                <span>Coba lagi</span>
+              </button>
+            )}
+          </div>
+        ) : entries.length === 0 ? (
+          <div className="lb-state" role="status">
+            <span className="lb-state-icon" aria-hidden="true">
+              <Inbox size={24} strokeWidth={2} />
+            </span>
+            <h3>Belum ada peserta di leaderboard</h3>
+            <p>Peringkat akan tampil setelah karya peserta masuk dan dinilai oleh dewan juri.</p>
+          </div>
+        ) : (
+          <>
+
+            {topEntries.length > 0 && (
+              <div className="lb-top" data-reveal>
+                <h3 className="lb-top-title">
+                  <Crown size={15} strokeWidth={2.3} aria-hidden="true" />
+                  Top 5 Peserta Terbaik
+                </h3>
+                <ol className="lb-podium">
+                  {topEntries.map((entry) => (
+                    <PodiumCard key={entry.submissionId} entry={entry} onOpen={openEntry} />
+                  ))}
+                </ol>
+              </div>
+            )}
+
+            {restEntries.length > 0 && (
+              <div className="lb-rest" data-reveal>
+                <h3 className="lb-rest-title">Peringkat Peserta Lainnya</h3>
+                <ul className="lb-list">
+                  {restEntries.map((entry) => (
+                    <LeaderboardRow key={entry.submissionId} entry={entry} onOpen={openEntry} />
+                  ))}
+                </ul>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+

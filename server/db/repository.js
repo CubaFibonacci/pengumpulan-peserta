@@ -108,6 +108,126 @@ export function toPublicScore(row) {
   };
 }
 
+/** Skor Sesi 1 (Kurasi) valid bila tiga kriteria-nya bilangan bulat 0–100. */
+function isValidSession1Scores(scores) {
+  return Boolean(
+    scores &&
+      isValidCriterionValue(scores.liveDemo) &&
+      isValidCriterionValue(scores.functionality) &&
+      isValidCriterionValue(scores.uiux),
+  );
+}
+
+/** Skor Sesi 2 (Final) valid bila lima kriteria-nya bilangan bulat 0–100. */
+function isValidSession2Scores(scores) {
+  return Boolean(
+    scores &&
+      isValidCriterionValue(scores.liveDemo) &&
+      isValidCriterionValue(scores.technical) &&
+      isValidCriterionValue(scores.functionality) &&
+      isValidCriterionValue(scores.presentation) &&
+      isValidCriterionValue(scores.uiux),
+  );
+}
+
+/** Skor Sesi 1 (Kurasi) berskala 0–100: `(liveDemo×30 + functionality×20 + uiux×10) / 60`. */
+function calculateSession1ScoreFromScores(scores) {
+  if (!isValidSession1Scores(scores)) return null;
+  return (scores.liveDemo * 30 + scores.functionality * 20 + scores.uiux * 10) / 60;
+}
+
+/** Skor Final Sesi 2 berskala 0–100 dari lima kriteria berbobot (total bobot 100). */
+function calculateFinalScoreFromScores(scores) {
+  if (!isValidSession2Scores(scores)) return null;
+  return (
+    (scores.liveDemo * 30 +
+      scores.functionality * 20 +
+      scores.uiux * 10 +
+      scores.technical * 25 +
+      scores.presentation * 15) /
+    100
+  );
+}
+
+/** Ambil tiga kriteria Sesi 1 dari baris `session_scores` (mis. `technical`/`presentation` NULL). */
+function pickSession1Scores(row) {
+  if (!row) return null;
+  return { liveDemo: row.live_demo, functionality: row.functionality, uiux: row.uiux };
+}
+
+/** Ambil lima kriteria Sesi 2 dari baris `session_scores`/arsip `scores`. */
+function pickSession2Scores(row) {
+  if (!row) return null;
+  return {
+    liveDemo: row.live_demo,
+    technical: row.technical,
+    functionality: row.functionality,
+    presentation: row.presentation,
+    uiux: row.uiux,
+  };
+}
+
+/**
+ * Data penilaian publik **satu karya** dengan status tiga kondisi yang jelas:
+ * - `'final'`    → Sesi 2 sudah ada → memuat skor akhir 5 kriteria + catatan juri.
+ * - `'session1'` → baru Sesi 1 (Kurasi) → memuat `session1` (skor 3 kriteria + skor).
+ * - tidak ada keduanya → fungsi mengembalikan `null` (publik menampilkan "Belum Dinilai").
+ *
+ * Field lama `scores`/`note`/`updatedAt` tetap dipertahankan (berisi skor Final Sesi 2)
+ * agar kompatibel mundur. Catatan Sesi 1 **tidak** pernah dikirim ke publik.
+ *
+ * @param {string} submissionId
+ * @param {object | null} session1Row
+ * @param {object | null} session2Row
+ * @param {object | null} legacyRow baris arsip `scores` (fallback Sesi 2)
+ */
+export function toPublicScoreDetail(submissionId, session1Row, session2Row, legacyRow) {
+  const session1Scores = pickSession1Scores(session1Row);
+  const hasSession1 = isValidSession1Scores(session1Scores);
+
+  const session2Scores = isValidSession2Scores(pickSession2Scores(session2Row))
+    ? pickSession2Scores(session2Row)
+    : null;
+  const legacyScores = isValidLegacyScoreRow(legacyRow) ? pickSession2Scores(legacyRow) : null;
+  const finalScores = session2Scores ?? legacyScores;
+  const hasFinal = Boolean(finalScores);
+
+  if (!hasSession1 && !hasFinal) return null;
+
+  const finalNote = session2Scores ? session2Row?.note ?? '' : legacyScores ? legacyRow?.note ?? '' : '';
+  const finalUpdatedAt = session2Scores
+    ? session2Row?.updated_at ?? null
+    : legacyScores
+      ? legacyRow?.updated_at ?? null
+      : null;
+
+  return {
+    submissionId,
+    status: hasFinal ? 'final' : 'session1',
+    // Bentuk lama yang kompatibel: skor Final Sesi 2 (lima kriteria) + catatan + waktu ubah.
+    scores: hasFinal ? { ...finalScores } : null,
+    note: hasFinal ? finalNote : '',
+    updatedAt: finalUpdatedAt ?? session1Row?.updated_at ?? null,
+    // Entri Sesi 1 (Kurasi): hanya skor & waktu; catatan Sesi 1 bersifat internal admin.
+    session1: hasSession1
+      ? {
+          scores: { ...session1Scores },
+          score: calculateSession1ScoreFromScores(session1Scores),
+          updatedAt: session1Row?.updated_at ?? null,
+        }
+      : null,
+    // Entri Final Sesi 2 lengkap (lima kriteria berbobot + catatan juri).
+    session2: hasFinal
+      ? {
+          scores: { ...finalScores },
+          note: finalNote,
+          score: calculateFinalScoreFromScores(finalScores),
+          updatedAt: finalUpdatedAt,
+        }
+      : null,
+  };
+}
+
 /**
  * Bentuk satu entri sesi pada respons admin: `{ scores, note, updatedAt }`.
  * Sesi 1 hanya memuat 3 kriteria; sesi 2 memuat 5 kriteria.
@@ -401,17 +521,19 @@ export function createRepository(db) {
     return db.prepare('SELECT * FROM scores WHERE submission_id = ?').get(submissionId) ?? null;
   }
 
-  function getPublicScoreRow(submissionId) {
-    const session2Row = getSessionScoreRow(submissionId, 2);
-    if (session2Row) return session2Row;
-    const legacyRow = getLegacyScoreRow(submissionId);
-    return isValidLegacyScoreRow(legacyRow) ? legacyRow : null;
-  }
-
-  /** Penilaian publik hanya skor final Sesi 2 (dengan fallback arsip `scores`). */
+  /**
+   * Penilaian publik satu karya dengan status tiga kondisi (`null` bila belum dinilai).
+   * Memuat Sesi 1 (Kurasi) maupun Final Sesi 2 (fallback arsip `scores`) sehingga UI
+   * detail publik dapat membedakan "Belum Dinilai" / "Sesi 1 Selesai" / "Final Selesai".
+   * Catatan Sesi 1 bersifat internal admin dan tidak pernah dikirim.
+   */
   function getPublicScore(submissionId) {
-    const row = getPublicScoreRow(submissionId);
-    return row ? toPublicScore(row) : null;
+    return toPublicScoreDetail(
+      submissionId,
+      getSessionScoreRow(submissionId, 1),
+      getSessionScoreRow(submissionId, 2),
+      getLegacyScoreRow(submissionId),
+    );
   }
 
   function listPublicScores() {

@@ -27,6 +27,17 @@ const ADMIN_SUBMISSION_KEYS = [
   'disqualifiedBy',
 ].sort();
 const PUBLIC_SCORE_KEYS = ['note', 'scores', 'submissionId', 'updatedAt'];
+// Detail penilaian publik satu karya menambahkan status 3 kondisi + entri Sesi 1/Sesi 2.
+// Ditulis dalam urutan terurut agar cocok dengan `Object.keys(...).sort()` pada assertion.
+const PUBLIC_SCORE_DETAIL_KEYS = [
+  'note',
+  'scores',
+  'session1',
+  'session2',
+  'status',
+  'submissionId',
+  'updatedAt',
+];
 const ADMIN_SCORE_KEYS = ['session1', 'session2', 'submissionId', 'updatedAt'];
 const SESSION1_PAYLOAD = {
   session: 1,
@@ -368,10 +379,19 @@ describe('penilaian 2 sesi (Kurasi & Final): POST/PUT /api/penilaian/:submission
       scored_by: 1,
     });
 
-    // Sesi 1 saja belum dipublikasikan sebagai skor final.
+    // Sesi 1 saja: detail publik memuat status 'session1' (bukan final) sehingga UI
+    // tidak lagi menampilkan "Belum Dinilai" padahal Sesi 1 sudah dinilai.
     const publicBeforeFinal = await request(app).get('/api/submissions/sub-1/penilaian');
     expect(publicBeforeFinal.status).toBe(200);
-    expect(publicBeforeFinal.body.data).toBeNull();
+    expect(publicBeforeFinal.body.data).toMatchObject({
+      submissionId: 'sub-1',
+      status: 'session1',
+      scores: null,
+      session1: { scores: SESSION1_PAYLOAD.scores },
+    });
+    expect(publicBeforeFinal.body.data.session2).toBeNull();
+    // Catatan Sesi 1 (kurasi) tidak pernah dikirim ke publik.
+    expect(JSON.stringify(publicBeforeFinal.body.data)).not.toContain(SESSION1_PAYLOAD.note);
 
     const adminAfterS1 = await request(app).get('/api/admin/scores').set('Cookie', cookie);
     expect(adminAfterS1.status).toBe(200);
@@ -413,10 +433,12 @@ describe('penilaian 2 sesi (Kurasi & Final): POST/PUT /api/penilaian/:submission
     const publicScore = await request(app).get('/api/submissions/sub-1/penilaian');
     expect(publicScore.body.data).toMatchObject({
       submissionId: 'sub-1',
+      status: 'final',
       scores: VALID_SCORE_PAYLOAD.scores,
       note: VALID_SCORE_PAYLOAD.note,
     });
-    expect(Object.keys(publicScore.body.data).sort()).toEqual(PUBLIC_SCORE_KEYS);
+    expect(publicScore.body.data.session2).toMatchObject({ scores: VALID_SCORE_PAYLOAD.scores });
+    expect(Object.keys(publicScore.body.data).sort()).toEqual(PUBLIC_SCORE_DETAIL_KEYS);
   });
 
   it('memvalidasi ketat payload penilaian lama & 2 sesi di backend', async () => {

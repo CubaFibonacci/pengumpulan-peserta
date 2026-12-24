@@ -600,6 +600,46 @@ export function getScoreStatusLabel(status) {
 }
 
 /**
+ * Menentukan status penilaian dari record respons API **publik**
+ * (`{ status, scores, note, session1, session2 }`).
+ *
+ * - Memakai `status` yang dikirim server bila tersedia (3 kondisi).
+ * - Fallback aman untuk bentuk lama (hanya `scores`) maupun bentuk admin
+ *   (`session1`/`session2`) sehingga detail publik tetap benar.
+ *
+ * @param {unknown} record
+ * @returns {'final' | 'session1' | 'unscored'}
+ */
+export function getPublicScoreStatus(record) {
+  if (!record || typeof record !== 'object') return 'unscored';
+
+  if (record.status === 'final' || record.status === 'session1' || record.status === 'unscored') {
+    return record.status;
+  }
+
+  if (record.session2 && isValidScoreSet(record.session2.scores, SESSION2_CRITERION_KEYS)) {
+    return 'final';
+  }
+  if (isValidScoreSet(record.scores, SESSION2_CRITERION_KEYS)) return 'final';
+  if (record.session1 && isValidScoreSet(record.session1.scores, SESSION1_CRITERION_KEYS)) {
+    return 'session1';
+  }
+  return 'unscored';
+}
+
+/**
+ * Mengambil skor Final (Sesi 2) lima kriteria dari record publik bila ada.
+ *
+ * @param {unknown} record
+ * @returns {Record<string, number> | null}
+ */
+export function getPublicFinalScores(record) {
+  if (!record || typeof record !== 'object') return null;
+  const scores = record.session2?.scores ?? record.scores;
+  return isValidScoreSet(scores, SESSION2_CRITERION_KEYS) ? scores : null;
+}
+
+/**
  * Warna/tone ringkas untuk rata-rata skor (dipakai chip & badge UI).
  *
  * @param {number | null | undefined} average

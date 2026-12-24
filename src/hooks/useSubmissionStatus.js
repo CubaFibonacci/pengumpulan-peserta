@@ -8,6 +8,7 @@ const FALLBACK = {
   deadline: APP_CONFIG.deadlineIso,
   deadlineLabel: APP_CONFIG.deadlineLabel,
   galleryPublished: false,
+  leaderboardPublished: false,
 };
 
 /**
@@ -19,7 +20,7 @@ const FALLBACK = {
  * - Penjaga lokal (`now > deadline`) menutup tampilan otomatis begitu batas
  *   waktu terlewat saat halaman sudah terbuka, memakai deadline dari server.
  *
- * @returns {{ isClosed: boolean, deadline: string, deadlineLabel: string, galleryPublished: boolean, isLoading: boolean }}
+ * @returns {{ isClosed: boolean, deadline: string, deadlineLabel: string, galleryPublished: boolean, leaderboardPublished: boolean, isLoading: boolean }}
  */
 export function useSubmissionStatus() {
   const [status, setStatus] = useState({ ...FALLBACK, isLoading: true });
@@ -36,6 +37,7 @@ export function useSubmissionStatus() {
           deadline: data.deadline || FALLBACK.deadline,
           deadlineLabel: data.deadlineLabel || FALLBACK.deadlineLabel,
           galleryPublished: data.galleryPublished === true,
+          leaderboardPublished: data.leaderboardPublished === true,
           isLoading: false,
         });
       })
